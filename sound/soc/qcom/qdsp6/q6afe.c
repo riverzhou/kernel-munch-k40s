@@ -1024,6 +1024,13 @@ static int q6afe_callback(struct apr_device *adev, const struct apr_resp_pkt *da
 				res->opcode, res->status);
 		}
 		switch (res->opcode) {
+		case AFE_CMD_REMOTE_LPASS_CORE_HW_DEVOTE_REQUEST:
+			/*
+			 * A successful DEVOTE command is acknowledged with a
+			 * generic APR basic response and has no local waiter;
+			 * the vote response path uses its own opcode above.
+			 */
+			break;
 		case AFE_PORT_CMD_SET_PARAM_V2:
 		case AFE_PORT_CMD_DEVICE_STOP:
 		case AFE_PORT_CMD_DEVICE_START:

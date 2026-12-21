@@ -118,7 +118,15 @@ static int h4_recv(struct hci_uart *hu, const void *data, int count)
 				 ARRAY_SIZE(h4_recv_pkts));
 	if (IS_ERR(h4->rx_skb)) {
 		int err = PTR_ERR(h4->rx_skb);
-		bt_dev_err(hu->hdev, "Frame reassembly failed (%d)", err);
+		/*
+		 * QCA ROM boot can emit stray bytes before the H4 stream is
+		 * synchronized.  The state was reset above and setup continues,
+		 * so only real protocol errors should be logged as errors.
+		 */
+		if (err == -EILSEQ)
+			bt_dev_dbg(hu->hdev, "Frame reassembly failed (%d)", err);
+		else
+			bt_dev_err(hu->hdev, "Frame reassembly failed (%d)", err);
 		h4->rx_skb = NULL;
 		return err;
 	}
