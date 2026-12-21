@@ -906,13 +906,14 @@
 };
 
 &pcie0 {
-	status = "okay";
+	/* WiFi/PCIe bring-up is not complete yet; do not repeatedly probe it. */
+	status = "disabled";
 };
 
 &pcie0_phy {
 	vdda-phy-supply = <&vreg_l5a_0p88>;
 	vdda-pll-supply = <&vreg_l9a_1p2>;
-	status = "okay";
+	status = "disabled";
 };
 
 &pcieport0 {
@@ -1060,6 +1061,8 @@
 };
 
 &sound {
+	/* Audio DSP/codec graph is not complete yet; keep the unfinished card disabled. */
+	status = "disabled";
 	compatible = "qcom,sm8250-sndcard";
 	model = "xiaomi-munch";
 	pinctrl-names = "default";
