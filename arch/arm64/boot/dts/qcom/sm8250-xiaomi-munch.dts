@@ -56,6 +56,25 @@
 		voltage-max-design-microvolt = <4460000>;
 	};
 
+	wcd938x: audio-codec {
+		compatible = "qcom,wcd9380-codec";
+		reset-gpios = <&tlmm 32 GPIO_ACTIVE_LOW>;
+		vdd-buck-supply = <&vreg_s4a_1p8>;
+		vdd-rxtx-supply = <&vreg_s4a_1p8>;
+		vdd-io-supply = <&vreg_s4a_1p8>;
+		vdd-mic-bias-supply = <&vreg_bob>;
+		qcom,micbias1-microvolt = <1800000>;
+		qcom,micbias2-microvolt = <1800000>;
+		qcom,micbias3-microvolt = <1800000>;
+		qcom,micbias4-microvolt = <1800000>;
+		qcom,mbhc-buttons-vthreshold-microvolt = <75000 150000 237000 500000 500000 500000 500000 500000>;
+		qcom,mbhc-headset-vthreshold-microvolt = <1700000>;
+		qcom,mbhc-headphone-vthreshold-microvolt = <50000>;
+		qcom,rx-device = <&wcd_rx>;
+		qcom,tx-device = <&wcd_tx>;
+		#sound-dai-cells = <1>;
+	};
+
 	gpio_keys: gpio-keys {
 		compatible = "gpio-keys";
 
@@ -738,48 +757,6 @@
 	};
 };
 
-&i2c3 {
-	clock-frequency = <1000000>;
-	status = "okay";
-
-	cs35l41_rcv: speaker-amp@40 {
-		compatible = "cirrus,cs35l41";
-		reg = <0x40>;
-		VA-supply = <&vreg_s4a_1p8>;
-		VP-supply = <&vph_pwr>;
-		interrupt-parent = <&tlmm>;
-		interrupts = <113 IRQ_TYPE_LEVEL_LOW>;
-		reset-gpios = <&tlmm 114 GPIO_ACTIVE_HIGH>;
-		cirrus,boost-type = <0>;
-		cirrus,boost-peak-milliamp = <4000>;
-		cirrus,boost-ind-nanohenry = <1000>;
-		cirrus,boost-cap-microfarad = <15>;
-		cirrus,asp-sdout-hiz = <3>;
-		cirrus,gpio2-src-select = <4>;
-		cirrus,gpio2-output-enable;
-		sound-name-prefix = "RCV";
-		#sound-dai-cells = <1>;
-	};
-
-	cs35l41_lcv: speaker-amp@41 {
-		compatible = "cirrus,cs35l41";
-		reg = <0x41>;
-		VA-supply = <&vreg_s4a_1p8>;
-		VP-supply = <&vph_pwr>;
-		interrupt-parent = <&tlmm>;
-		interrupts = <112 IRQ_TYPE_LEVEL_LOW>;
-		reset-gpios = <&tlmm 114 GPIO_ACTIVE_HIGH>;
-		cirrus,boost-type = <0>;
-		cirrus,boost-peak-milliamp = <4000>;
-		cirrus,boost-ind-nanohenry = <1000>;
-		cirrus,boost-cap-microfarad = <15>;
-		cirrus,asp-sdout-hiz = <3>;
-		cirrus,gpio2-src-select = <4>;
-		cirrus,gpio2-output-enable;
-		sound-name-prefix = "LCV";
-		#sound-dai-cells = <1>;
-	};
-};
 
 &i2c16 {
 	status = "okay";
@@ -915,20 +892,24 @@
 };
 
 &pcie0 {
-	/* WiFi/PCIe bring-up is not complete yet; do not repeatedly probe it. */
-	status = "disabled";
+	status = "okay";
 };
 
 &pcie0_phy {
 	vdda-phy-supply = <&vreg_l5a_0p88>;
 	vdda-pll-supply = <&vreg_l9a_1p2>;
-	status = "disabled";
+	status = "okay";
 };
 
 &pcieport0 {
 	wifi@0 {
 		compatible = "pci17cb,1101";
 		reg = <0x10000 0x0 0x0 0x0 0x0>;
+		/* Locally administered, serial-derived MAC.  The stock
+		 * wlan_mac.bin was not present in persist after userdata was
+		 * repurposed, and the QCA6390 board data leaves it zero.
+		 */
+		local-mac-address = [ 02 37 c8 cf e0 02 ];
 
 		vddrfacmn-supply = <&vreg_pmu_rfa_cmn>;
 		vddaon-supply = <&vreg_pmu_aon_0p59>;
@@ -1057,12 +1038,23 @@
 
 &q6asmdai {
 	dai@0 {
-		reg = <0>;
+		reg = <MSM_FRONTEND_DAI_MULTIMEDIA1>;
+	};
+	dai@1 {
+		reg = <MSM_FRONTEND_DAI_MULTIMEDIA2>;
+	};
+	dai@2 {
+		reg = <MSM_FRONTEND_DAI_MULTIMEDIA3>;
 	};
 };
 
 &vamacro {
-	status = "disabled";
+	/* fsgen clock supplier for RX/TX/WSA macros; enabled on munch.
+	 * Stock munch overlay16 uses 600000 Hz DMIC sample rate and 1.8V micb.
+	 */
+	status = "okay";
+	qcom,dmic-sample-rate = <600000>;
+	vdd-micb-supply = <&vreg_s4a_1p8>;
 };
 
 &lpass_tlmm {
@@ -1070,35 +1062,52 @@
 };
 
 &sound {
-	/* Audio DSP/codec graph is not complete yet; keep the unfinished card disabled. */
-	status = "disabled";
 	compatible = "qcom,sm8250-sndcard";
-	model = "xiaomi-munch";
-	pinctrl-names = "default";
-	pinctrl-0 = <&tert_tdm_active>;
+	model = "xiaomi-munch-WCD9380-WSA8810";
+	audio-routing =
+		"SpkrLeft IN", "WSA_SPK1 OUT",
+		"SpkrRight IN", "WSA_SPK2 OUT",
+		"IN1_HPHL", "HPHL_OUT",
+		"IN2_HPHR", "HPHR_OUT",
+		"AMIC1", "MIC BIAS1",
+		"AMIC2", "MIC BIAS2",
+		"AMIC3", "MIC BIAS3",
+		"AMIC4", "MIC BIAS3",
+		"AMIC5", "MIC BIAS4",
+		"TX SWR_ADC0", "ADC1_OUTPUT",
+		"TX SWR_ADC1", "ADC2_OUTPUT",
+		"TX SWR_ADC2", "ADC3_OUTPUT",
+		"TX SWR_ADC3", "ADC4_OUTPUT";
 
 	mm1-dai-link {
 		link-name = "MultiMedia1";
-
-		cpu {
-			sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA1>;
-		};
+		cpu { sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA1>; };
 	};
-
-	speaker-dai-link {
-		link-name = "Tertiary TDM Playback";
-
-		cpu {
-			sound-dai = <&q6afedai TERTIARY_TDM_RX_0>;
-		};
-
-		platform {
-			sound-dai = <&q6routing>;
-		};
-
-		codec {
-			sound-dai = <&cs35l41_rcv 0>, <&cs35l41_lcv 0>;
-		};
+	mm2-dai-link {
+		link-name = "MultiMedia2";
+		cpu { sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA2>; };
+	};
+	mm3-dai-link {
+		link-name = "MultiMedia3";
+		cpu { sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA3>; };
+	};
+	wcd-playback-dai-link {
+		link-name = "WCD Playback";
+		cpu { sound-dai = <&q6afedai RX_CODEC_DMA_RX_0>; };
+		codec { sound-dai = <&wcd938x 0>, <&swr1 0>, <&rxmacro 0>; };
+		platform { sound-dai = <&q6routing>; };
+	};
+	wcd-capture-dai-link {
+		link-name = "WCD Capture";
+		cpu { sound-dai = <&q6afedai TX_CODEC_DMA_TX_3>; };
+		codec { sound-dai = <&wcd938x 1>, <&swr2 0>, <&txmacro 0>; };
+		platform { sound-dai = <&q6routing>; };
+	};
+	wsa-dai-link {
+		link-name = "WSA Playback";
+		cpu { sound-dai = <&q6afedai WSA_CODEC_DMA_RX_0>; };
+		codec { sound-dai = <&left_spkr>, <&right_spkr>, <&swr0 0>, <&wsamacro 0>; };
+		platform { sound-dai = <&q6routing>; };
 	};
 };
 
@@ -1272,6 +1281,12 @@
 
 	bluetooth {
 		compatible = "qcom,qca6390-bt";
+		/* Locally administered address (serial-derived); the stock
+		 * QCA6390 NVM contains only the all-zero placeholder and the
+		 * original persist MAC was not present after userdata was
+		 * repurposed.  DT is little-endian byte order.
+		 */
+		local-bd-address = [ 01 e0 cf c8 37 02 ];
 		pinctrl-names = "default";
 		pinctrl-0 = <&sw_ctrl>;
 		swctrl-gpios = <&tlmm 124 GPIO_ACTIVE_HIGH>;
@@ -1334,3 +1349,51 @@
 	firmware-name = "qcom/sm8250/xiaomi/munch/venus.mbn";
 	status = "okay";
 };
+
+&rxmacro { status = "okay"; };
+&txmacro { status = "okay"; };
+&wsamacro { status = "okay"; };
+
+&swr0 {
+	status = "okay";
+	left_spkr: speaker@0,3 {
+		compatible = "sdw10217211000";
+		reg = <0 3>;
+		#thermal-sensor-cells = <0>;
+		sound-name-prefix = "SpkrLeft";
+		#sound-dai-cells = <0>;
+	};
+	right_spkr: speaker@0,4 {
+		compatible = "sdw10217211000";
+		reg = <0 4>;
+		#thermal-sensor-cells = <0>;
+		sound-name-prefix = "SpkrRight";
+		#sound-dai-cells = <0>;
+	};
+};
+&swr1 {
+	status = "okay";
+	wcd_rx: wcd9380-rx@0,4 {
+		compatible = "sdw20217010d00";
+		reg = <0 4>;
+		qcom,rx-port-mapping = <1 2 3 4 5>;
+	};
+};
+&swr2 {
+	status = "okay";
+	wcd_tx: wcd9380-tx@0,3 {
+		compatible = "sdw20217010d00";
+		reg = <0 3>;
+		qcom,tx-port-mapping = <2 3 4 5>;
+	};
+};
+
+/*
+ * munch's stock ADSP firmware does not export the QMI service-locator used by
+ * mainline PDR.  PAS still authenticates and starts the ADSP.  These audio
+ * services are present in the static APR DT and do not need PDR gating.
+ */
+&q6core { /delete-property/ qcom,protection-domain; };
+&q6afe { /delete-property/ qcom,protection-domain; };
+&q6asm { /delete-property/ qcom,protection-domain; };
+&q6adm { /delete-property/ qcom,protection-domain; };
