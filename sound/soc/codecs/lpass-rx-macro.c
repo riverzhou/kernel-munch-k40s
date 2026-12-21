@@ -16,6 +16,7 @@
 #include <sound/tlv.h>
 #include <linux/of_clk.h>
 #include <linux/clk-provider.h>
+#include <linux/sort.h>
 
 #include "lpass-macro-common.h"
 
@@ -1131,6 +1132,14 @@ static const struct reg_default rx_defaults[] = {
 	{ CDC_RX_DSD1_CFG1, 0x62 },
 	{ CDC_RX_DSD1_CFG2, 0x96 },
 };
+
+static int rx_reg_default_cmp(const void *a, const void *b)
+{
+	const struct reg_default *ra = a;
+	const struct reg_default *rb = b;
+
+	return cmp_int(ra->reg, rb->reg);
+}
 
 static const struct reg_default rx_2_5_defaults[] = {
 	{ CDC_2_5_RX_RX1_RX_PATH_CTL, 0x04 },
@@ -3857,6 +3866,15 @@ static int rx_macro_probe(struct platform_device *pdev)
 								 GFP_KERNEL);
 	if (!reg_config)
 		return -ENOMEM;
+
+	/*
+	 * The register-default tables above are grouped by hardware block,
+	 * not numerically by register address.  regmap expects ascending
+	 * addresses and otherwise warns while sorting a private copy; sort
+	 * our writable array directly so lookups use the same ordering.
+	 */
+	sort(reg_defaults, def_count, sizeof(*reg_defaults),
+	     rx_reg_default_cmp, NULL);
 
 	reg_config->reg_defaults = reg_defaults;
 	reg_config->num_reg_defaults = def_count;

@@ -2091,8 +2091,17 @@ static void wcd938x_mbhc_get_result_params(struct snd_soc_component *component,
 		usleep_range(5000, 5050);
 
 	if (!c1 || !x1) {
-		dev_err(component->dev, "Impedance detect ramp error, c1=%d, x1=0x%x\n",
-			c1, x1);
+		/*
+		 * With an unpopulated/normally-closed jack and no valid
+		 * impedance the ADC can legitimately return the idle code.
+		 * Keep real out-of-range ramp errors visible.
+		 */
+		if (c1 == 3 && !x1)
+			dev_dbg(component->dev, "no measurable jack impedance, c1=%d, x1=0x%x\n",
+				c1, x1);
+		else
+			dev_err(component->dev, "Impedance detect ramp error, c1=%d, x1=0x%x\n",
+				c1, x1);
 		goto ramp_down;
 	}
 	d1 = d1_a[c1];

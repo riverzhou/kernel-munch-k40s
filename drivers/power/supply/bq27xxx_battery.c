@@ -1523,7 +1523,8 @@ static void bq27xxx_battery_settings(struct bq27xxx_device_info *di)
 		return;
 
 	if (!di->dm_regs) {
-		dev_warn(di->dev, "data memory update not supported for chip\n");
+		/* Optional design-data update is simply unavailable on this chip. */
+		dev_dbg(di->dev, "data memory update not supported for chip\n");
 		return;
 	}
 

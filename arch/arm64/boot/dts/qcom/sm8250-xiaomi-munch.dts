@@ -71,10 +71,12 @@
 		vdd-rxtx-supply = <&vreg_s4a_1p8>;
 		vdd-io-supply = <&vreg_s4a_1p8>;
 		vdd-mic-bias-supply = <&vreg_bob>;
-		qcom,micbias1-microvolt = <1800000>;
-		qcom,micbias2-microvolt = <1800000>;
-		qcom,micbias3-microvolt = <1800000>;
-		qcom,micbias4-microvolt = <1800000>;
+		qcom,micbias1-microvolt = <2750000>;
+		qcom,micbias2-microvolt = <2750000>;
+		qcom,micbias3-microvolt = <2750000>;
+		qcom,micbias4-microvolt = <2750000>;
+		qcom,hphl-jack-type-normally-closed;
+		qcom,ground-jack-type-normally-closed;
 		qcom,mbhc-buttons-vthreshold-microvolt = <75000 150000 237000 500000 500000 500000 500000 500000>;
 		qcom,mbhc-headset-vthreshold-microvolt = <1700000>;
 		qcom,mbhc-headphone-vthreshold-microvolt = <50000>;
@@ -469,7 +471,8 @@
 
 &cdsp {
 	firmware-name = "qcom/sm8250/xiaomi/munch/cdsp.mbn";
-	status = "okay";
+	/* Compute DSP is only reached through FastRPC, which munch does not use. */
+	status = "disabled";
 };
 
 // SD870 additional cpu frequency.
@@ -482,15 +485,21 @@
 	};
 };
 
+/*
+ * Camera capture is not brought up yet.  Disabling the camera clock, CSI
+ * receiver, and CCI masters avoids probing absent sensors (which times out
+ * and leaves incomplete camera clock consumers in sync_state).  The camera
+ * drivers remain available as modules for a future camera bring-up.
+ */
 &camcc {
-	status = "okay";
+	status = "disabled";
 };
 
 &camss {
 	vdda-phy-supply = <&vreg_l5a_0p88>;
 	vdda-pll-supply = <&vreg_l9a_1p2>;
 
-	status = "okay";
+	status = "disabled";
 
 	ports {
 		port@0 {
@@ -523,7 +532,7 @@
 };
 
 &cci0 {
-	status = "okay";
+	status = "disabled";
 };
 
 &cci0_i2c0 {
@@ -629,7 +638,7 @@
 };
 
 &cci1 {
-	status = "okay";
+	status = "disabled";
 };
 
 &cci1_i2c0 {
@@ -1088,6 +1097,11 @@
 };
 
 &q6afedai {
+	dai@20 {
+		reg = <TERTIARY_MI2S_RX>;
+		/* Stock munch: msm-mi2s-rx-lines = <0x02> => SD1 (GPIO137). */
+		qcom,sd-lines = <1>;
+	};
 	dai@56 {
 		reg = <TERTIARY_TDM_RX_0>;
 		qcom,tdm-sync-mode = <0>;
@@ -1121,15 +1135,16 @@
 };
 
 &lpass_tlmm {
-	status = "disabled";
+	/* WSA/RX/TX SoundWire pinctrl states live under this LPI pinctrl. */
+	status = "okay";
 };
 
 &sound {
 	compatible = "qcom,sm8250-sndcard";
-	model = "xiaomi-munch-WCD9380-WSA8810";
+	model = "xiaomi-munch-WCD9380-TFA9874";
+	pinctrl-names = "default";
+	pinctrl-0 = <&tert_mi2s_active>;
 	audio-routing =
-		"SpkrLeft IN", "WSA_SPK1 OUT",
-		"SpkrRight IN", "WSA_SPK2 OUT",
 		"IN1_HPHL", "HPHL_OUT",
 		"IN2_HPHR", "HPHR_OUT",
 		"AMIC1", "MIC BIAS1",
@@ -1166,21 +1181,65 @@
 		codec { sound-dai = <&wcd938x 1>, <&swr2 0>, <&txmacro 0>; };
 		platform { sound-dai = <&q6routing>; };
 	};
-	wsa-dai-link {
-		link-name = "WSA Playback";
-		cpu { sound-dai = <&q6afedai WSA_CODEC_DMA_RX_0>; };
-		codec { sound-dai = <&left_spkr>, <&right_spkr>, <&swr0 0>, <&wsamacro 0>; };
+	tfa-dai-link {
+		link-name = "TFA Playback";
+		cpu { sound-dai = <&q6afedai TERTIARY_MI2S_RX>; };
+		codec { sound-dai = <&tfa_top>, <&tfa_bottom>; };
 		platform { sound-dai = <&q6routing>; };
 	};
 };
 
 &slpi {
 	firmware-name = "qcom/sm8250/xiaomi/munch/slpi.mbn";
-	status = "okay";
+	/* Stock SLPI crashes in sensor_process watchdog every ~40s; the
+	 * recovery path resets PCIe and takes down WiFi/Bluetooth.  SLPI is
+	 * not needed for the ADSP audio path, so keep it offline as before.
+	 */
+	status = "disabled";
 };
 
 &tlmm {
 	gpio-reserved-ranges = <28 4>, <40 4>;
+
+	smartpa_top_int_active: smartpa-top-int-active {
+		pins = "gpio113";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+		input-enable;
+	};
+
+	smartpa_top_enable: smartpa-top-enable {
+		pins = "gpio114";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-low;
+	};
+
+	smartpa_bot_int_active: smartpa-bot-int-active {
+		pins = "gpio112";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-pull-up;
+		input-enable;
+	};
+
+	smartpa_bot_enable: smartpa-bot-enable {
+		pins = "gpio140";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+		output-low;
+	};
+
+	smartpa_spk_sw: smartpa-spk-sw {
+		pins = "gpio127";
+		function = "gpio";
+		drive-strength = <16>;
+		bias-disable;
+		output-low;
+	};
 
 	tert_tdm_active: tert-tdm-active-state {
 		sck-pins {
@@ -1339,6 +1398,16 @@
 	};
 };
 
+&tert_mi2s_active {
+	data1-pins {
+		pins = "gpio137";
+		function = "mi2s2_data1";
+		drive-strength = <8>;
+		bias-disable;
+		output-high;
+	};
+};
+
 &uart6 {
 	status = "okay";
 
@@ -1415,13 +1484,15 @@
 
 &rxmacro { status = "okay"; };
 &txmacro { status = "okay"; };
-&wsamacro { status = "okay"; };
+&wsamacro { status = "disabled"; };
 
 &swr0 {
-	status = "okay";
+	status = "disabled";
 	left_spkr: speaker@0,3 {
 		compatible = "sdw10217211000";
 		reg = <0 3>;
+		/* Stock munch spkr_1_sd_n active state drives TLMM GPIO26 high. */
+		powerdown-gpios = <&tlmm 26 GPIO_ACTIVE_LOW>;
 		#thermal-sensor-cells = <0>;
 		sound-name-prefix = "SpkrLeft";
 		#sound-dai-cells = <0>;
@@ -1429,9 +1500,39 @@
 	right_spkr: speaker@0,4 {
 		compatible = "sdw10217211000";
 		reg = <0 4>;
+		/* Stock munch spkr_2_sd_n active state drives TLMM GPIO127 high. */
+		powerdown-gpios = <&tlmm 127 GPIO_ACTIVE_LOW>;
 		#thermal-sensor-cells = <0>;
 		sound-name-prefix = "SpkrRight";
 		#sound-dai-cells = <0>;
+	};
+};
+
+&i2c3 {
+	status = "okay";
+
+	tfa_top: audio-codec@34 {
+		compatible = "nxp,tfa9874";
+		reg = <0x34>;
+		#sound-dai-cells = <0>;
+		sound-name-prefix = "RCV";
+		reset-gpios = <&tlmm 114 GPIO_ACTIVE_HIGH>;
+		spk-sw-gpios = <&tlmm 127 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&smartpa_top_int_active>, <&smartpa_top_enable>,
+			    <&smartpa_spk_sw>;
+		firmware-name = "tfa98xx.cnt";
+	};
+
+	tfa_bottom: audio-codec@35 {
+		compatible = "nxp,tfa9874";
+		reg = <0x35>;
+		#sound-dai-cells = <0>;
+		sound-name-prefix = "SPK";
+		reset-gpios = <&tlmm 140 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&smartpa_bot_int_active>, <&smartpa_bot_enable>;
+		firmware-name = "tfa98xx.cnt";
 	};
 };
 &swr1 {
@@ -1452,11 +1553,7 @@
 };
 
 /*
- * munch's stock ADSP firmware does not export the QMI service-locator used by
- * mainline PDR.  PAS still authenticates and starts the ADSP.  These audio
- * services are present in the static APR DT and do not need PDR gating.
+ * Keep the stock protection-domain properties now that the split ADSP
+ * firmware is loaded early.  This lets PDR bring up the audio PD and the
+ * q6afe/q6asm/q6adm services respond to APR requests.
  */
-&q6core { /delete-property/ qcom,protection-domain; };
-&q6afe { /delete-property/ qcom,protection-domain; };
-&q6asm { /delete-property/ qcom,protection-domain; };
-&q6adm { /delete-property/ qcom,protection-domain; };

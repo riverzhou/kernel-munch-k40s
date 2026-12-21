@@ -77,7 +77,8 @@ struct msm_gpu *adreno_load_gpu(struct drm_device *dev)
 		gpu = dev_to_gpu(&pdev->dev);
 
 	if (!gpu) {
-		dev_err_once(dev->dev, "no GPU device was found\n");
+		/* A display-only KMS instance has no GPU by design. */
+		dev_dbg(dev->dev, "no GPU device was found\n");
 		return NULL;
 	}
 

@@ -228,11 +228,11 @@ static int announce_servers(struct sockaddr_qrtr *sq)
 	xa_for_each(&node->servers, index, srv) {
 		ret = service_announce_new(sq, srv);
 		if (ret < 0) {
+			/* A peer may disappear while the announcement is queued. */
 			if (ret == -ENODEV)
 				continue;
 
-			pr_err("failed to announce new service\n");
-			return ret;
+			pr_debug("failed to announce new service: %d\n", ret);
 		}
 	}
 	return 0;
@@ -489,8 +489,16 @@ static int ctrl_cmd_new_server(struct sockaddr_qrtr *from,
 	if (srv->node == qrtr_ns.local_node) {
 		/* The lookups below still need to hear about the server */
 		ret = service_announce_new(&qrtr_ns.bcast_sq, srv);
-		if (ret < 0)
-			pr_err("failed to announce new service\n");
+		if (ret < 0) {
+			/*
+			 * The broadcast send can transiently fail while an MHI or
+			 * GLINK peer is re-registering across resume.  The server
+			 * was added and the local lookups below still get notified,
+			 * so this is not a control-path failure.
+			 */
+			pr_debug("failed to announce new service: %d\n", ret);
+			ret = 0;
+		}
 	}
 
 	/* Notify any potential lookups about the new server */

@@ -998,7 +998,7 @@ static int qcom_pcie_get_resources_2_7_0(struct qcom_pcie *pcie)
 	struct qcom_pcie_resources_2_7_0 *res = &pcie->res.v2_7_0;
 	struct dw_pcie *pci = pcie->pci;
 	struct device *dev = pci->dev;
-	int ret;
+	int i;
 
 	res->rst = devm_reset_control_array_get_exclusive(dev);
 	if (IS_ERR(res->rst))
@@ -1006,10 +1006,26 @@ static int qcom_pcie_get_resources_2_7_0(struct qcom_pcie *pcie)
 
 	res->supplies[0].supply = "vdda";
 	res->supplies[1].supply = "vddpe-3v3";
-	ret = devm_regulator_bulk_get(dev, ARRAY_SIZE(res->supplies),
-				      res->supplies);
-	if (ret)
-		return ret;
+	/*
+	 * Integrated PCIe controllers on phones often have no board supply
+	 * described for the controller or endpoint.  Requesting these through
+	 * the non-optional API creates dummy regulators and floods dmesg at
+	 * every deferred probe.  Leave absent supplies unset and only touch
+	 * the ones which are actually described.
+	 */
+	for (i = 0; i < ARRAY_SIZE(res->supplies); i++) {
+		struct regulator *reg;
+
+		reg = devm_regulator_get_optional(dev, res->supplies[i].supply);
+		if (IS_ERR(reg)) {
+			if (PTR_ERR(reg) == -ENODEV) {
+				res->supplies[i].consumer = NULL;
+				continue;
+			}
+			return PTR_ERR(reg);
+		}
+		res->supplies[i].consumer = reg;
+	}
 
 	res->num_clks = devm_clk_bulk_get_all(dev, &res->clks);
 	if (res->num_clks < 0) {
@@ -1020,6 +1036,37 @@ static int qcom_pcie_get_resources_2_7_0(struct qcom_pcie *pcie)
 	return 0;
 }
 
+static int qcom_pcie_enable_optional_supplies(struct regulator_bulk_data *supplies,
+					      int num_supplies)
+{
+	int i, ret;
+
+	for (i = 0; i < num_supplies; i++) {
+		if (!supplies[i].consumer)
+			continue;
+
+		ret = regulator_enable(supplies[i].consumer);
+		if (ret) {
+			while (--i >= 0) {
+				if (supplies[i].consumer)
+					regulator_disable(supplies[i].consumer);
+			}
+			return ret;
+		}
+	}
+
+	return 0;
+}
+
+static void qcom_pcie_disable_optional_supplies(struct regulator_bulk_data *supplies,
+						int num_supplies)
+{
+	while (--num_supplies >= 0) {
+		if (supplies[num_supplies].consumer)
+			regulator_disable(supplies[num_supplies].consumer);
+	}
+}
+
 static int qcom_pcie_init_2_7_0(struct qcom_pcie *pcie)
 {
 	struct qcom_pcie_resources_2_7_0 *res = &pcie->res.v2_7_0;
@@ -1028,7 +1075,8 @@ static int qcom_pcie_init_2_7_0(struct qcom_pcie *pcie)
 	u32 val;
 	int ret;
 
-	ret = regulator_bulk_enable(ARRAY_SIZE(res->supplies), res->supplies);
+	ret = qcom_pcie_enable_optional_supplies(res->supplies,
+						 ARRAY_SIZE(res->supplies));
 	if (ret < 0) {
 		dev_err(dev, "cannot enable regulators\n");
 		return ret;
@@ -1089,7 +1137,8 @@ static int qcom_pcie_init_2_7_0(struct qcom_pcie *pcie)
 err_disable_clocks:
 	clk_bulk_disable_unprepare(res->num_clks, res->clks);
 err_disable_regulators:
-	regulator_bulk_disable(ARRAY_SIZE(res->supplies), res->supplies);
+	qcom_pcie_disable_optional_supplies(res->supplies,
+					    ARRAY_SIZE(res->supplies));
 
 	return ret;
 }
@@ -1138,7 +1187,8 @@ static void qcom_pcie_deinit_2_7_0(struct qcom_pcie *pcie)
 
 	clk_bulk_disable_unprepare(res->num_clks, res->clks);
 
-	regulator_bulk_disable(ARRAY_SIZE(res->supplies), res->supplies);
+	qcom_pcie_disable_optional_supplies(res->supplies,
+					    ARRAY_SIZE(res->supplies));
 }
 
 static int qcom_pcie_config_sid_1_9_0(struct qcom_pcie *pcie)
