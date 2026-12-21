@@ -9,7 +9,9 @@
 #include <linux/of.h>
 #include <linux/property.h>
 #include <linux/regulator/consumer.h>
+#include <video/mipi_display.h>
 #include <drm/display/drm_dsc.h>
+#include <drm/display/drm_dsc_helper.h>
 #include <drm/drm_connector.h>
 #include <drm/drm_mipi_dsi.h>
 #include <drm/drm_modes.h>
@@ -63,6 +65,47 @@ static int l11r_send(struct l11r *ctx, const struct l11r_cmd *cmds, size_t count
  return 0;
 }
 
+/*
+ * Stock mdss_dsi_panel_on() sends the panel's on-command set and then
+ * explicitly transmits the 128-byte MIPI Picture Parameter Set (type 0x0a)
+ * in LP mode with a 10 ms wait.  The stock on-command set also contains an
+ * early vendor 0x9e write with the same bytes, but that is not a substitute
+ * for this post-on PPS: the downstream driver sends both.  Match that order
+ * so the panel's DSC decoder is ready before the first compressed frame.
+ */
+static int l11r_send_post_on_pps(struct l11r *ctx)
+{
+ struct drm_dsc_picture_parameter_set pps;
+ struct mipi_dsi_msg msg = {
+  .channel = ctx->dsi->channel,
+  .type = MIPI_DSI_PICTURE_PARAMETER_SET,
+  .flags = MIPI_DSI_MSG_USE_LPM,
+  .tx_len = sizeof(pps),
+  .tx_buf = &pps,
+ };
+ ssize_t ret;
+
+ drm_dsc_pps_payload_pack(&pps, &ctx->dsc);
+ ret = ctx->dsi->host->ops->transfer(ctx->dsi->host, &msg);
+ if (ret < 0) {
+  dev_err(&ctx->dsi->dev, "L11R post-on MIPI PPS failed: %zd\n", ret);
+  return ret;
+ }
+ msleep(10);
+ return 0;
+}
+
+static int l11r_set_brightness_raw(struct l11r *ctx, u16 brightness)
+{
+ unsigned long flags = ctx->dsi->mode_flags;
+ int ret;
+
+ ctx->dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
+ ret = mipi_dsi_dcs_set_display_brightness_large(ctx->dsi, brightness);
+ ctx->dsi->mode_flags = flags;
+ return ret;
+}
+
 static int l11r_prepare(struct drm_panel *panel)
 {
  struct l11r *ctx = to_l11r(panel);
@@ -84,6 +127,9 @@ static int l11r_prepare(struct drm_panel *panel)
   ret = l11r_send(ctx, l11r_on_120, ARRAY_SIZE(l11r_on_120));
  else
   ret = l11r_send(ctx, l11r_on, ARRAY_SIZE(l11r_on));
+ if (ret)
+  goto disable_vci;
+ ret = l11r_send_post_on_pps(ctx);
  if (ret)
   goto disable_vci;
  ctx->prepared = true;
@@ -163,14 +209,7 @@ static int l11r_backlight_update(struct backlight_device *bl)
  struct l11r *ctx = bl_get_data(bl);
  if (!ctx->prepared)
   return 0;
- {
-  unsigned long flags = ctx->dsi->mode_flags;
-  int ret;
-  ctx->dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
-  ret = mipi_dsi_dcs_set_display_brightness_large(ctx->dsi, backlight_get_brightness(bl));
-  ctx->dsi->mode_flags = flags;
-  return ret;
- }
+ return l11r_set_brightness_raw(ctx, backlight_get_brightness(bl));
 }
 
 static const struct backlight_ops l11r_backlight_ops = {
@@ -192,7 +231,7 @@ static int l11r_probe(struct mipi_dsi_device *dsi)
  if (IS_ERR(ctx))
   return PTR_ERR(ctx);
  ctx->dsi = dsi;
- ctx->refresh_rate = 60;
+ ctx->refresh_rate = 120;
  if (device_property_present(dev, "xiaomi,refresh-rate")) {
   ret = device_property_read_u32(dev, "xiaomi,refresh-rate", &ctx->refresh_rate);
   if (ret)

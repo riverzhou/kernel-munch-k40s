@@ -3956,9 +3956,23 @@ static void clk_core_reparent_orphans_nolock(void)
 		 * are enabled during init but might not have a parent yet.
 		 */
 		if (parent) {
+			/*
+			 * An unused orphan has no prepared consumer yet.  Its
+			 * CLK_OPS_PARENT_ENABLE flag would nevertheless make the
+			 * reparent helpers turn the newly discovered parent on
+			 * and immediately off.  For DSI PLL parents this starts
+			 * the PLL before its rate is configured, causing
+			 * "DSI PLL lock failed" and unbalanced clock warnings.
+			 * Only migrate the clock topology while the orphan is
+			 * unprepared; restore the flag afterwards.
+			 */
+			unsigned long saved_flags = orphan->flags;
+			if (!orphan->prepare_count)
+				orphan->flags &= ~CLK_OPS_PARENT_ENABLE;
 			/* update the clk tree topology */
 			__clk_set_parent_before(orphan, parent);
 			__clk_set_parent_after(orphan, parent, NULL);
+			orphan->flags = saved_flags;
 			__clk_recalc_accuracies(orphan);
 			__clk_recalc_rates(orphan, true, 0);
 

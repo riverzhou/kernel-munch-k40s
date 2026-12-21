@@ -4,7 +4,10 @@
  */
 
 #include <linux/clk-provider.h>
+#include <linux/io.h>
 #include <linux/module.h>
+#include <linux/of.h>
+#include <linux/of_address.h>
 #include <linux/platform_device.h>
 #include <linux/pm_runtime.h>
 #include <linux/regmap.h>
@@ -1255,6 +1258,41 @@ static int disp_cc_sm8250_probe(struct platform_device *pdev)
 {
 	struct regmap *regmap;
 	int ret;
+
+	/*
+	 * The bootloader's Redmi logo is still being scanned by the panel
+	 * when this clock controller is probed.  The GPIO controller has not
+	 * probed yet, so gpiod is unavailable (-EPROBE_DEFER).  Drive the
+	 * already-muxed reset line through the SM8250 TLMM north tile's GPIO
+	 * output register before touching the display PLLs/clocks.
+	 *
+	 * TLMM north tile base is reg index 2.  GPIO12 is in that tile:
+	 * io_reg = 0x1000 * 12 + 0x4 = 0xc004, output value is bit 1.
+	 * The panel reset is active-low (physical low = asserted).
+	 */
+	{
+		struct device_node *tlmm;
+		void __iomem *north;
+
+		tlmm = of_find_compatible_node(NULL, NULL, "qcom,sm8250-pinctrl");
+		if (tlmm) {
+			north = of_iomap(tlmm, 2);
+			if (north) {
+				u32 before = readl_relaxed(north + 0xc004);
+
+				writel_relaxed(before & ~BIT(1), north + 0xc004);
+				wmb();
+				pr_info("MUNCH-EARLY-RESET TLMM gpio12 io %08x -> %08x before dispcc PLL writes\n",
+					before, readl_relaxed(north + 0xc004));
+				iounmap(north);
+			} else {
+				pr_info("MUNCH-EARLY-RESET TLMM north tile map failed\n");
+			}
+			of_node_put(tlmm);
+		} else {
+			pr_info("MUNCH-EARLY-RESET TLMM node not found\n");
+		}
+	}
 
 	ret = devm_pm_runtime_enable(&pdev->dev);
 	if (ret)

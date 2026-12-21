@@ -113,18 +113,19 @@ int msm_fbdev_driver_fbdev_probe(struct drm_fb_helper *helper,
 
 	/* allocate backing bo */
 	DBG("allocating %llu bytes for fb %d", size, dev->primary->index);
-	bo = msm_gem_new(dev, size, MSM_BO_SCANOUT | MSM_BO_WC | MSM_BO_STOLEN, NULL);
+	/*
+	 * munch has no continuous-splash/bootloader framebuffer handoff.
+	 * Reusing MSM_BO_STOLEN memory here exposed stale bootloader pixels
+	 * on the OLED during the first commits.  Use a freshly allocated
+	 * scanout object; shmem pages are zeroed and we also clear it below.
+	 */
+	bo = msm_gem_new(dev, size, MSM_BO_SCANOUT | MSM_BO_WC, NULL);
 	if (IS_ERR(bo)) {
-		drm_warn(dev, "could not allocate stolen bo\n");
-		/* try regular bo: */
-		bo = msm_gem_new(dev, size, MSM_BO_SCANOUT | MSM_BO_WC, NULL);
-		if (IS_ERR(bo)) {
-			drm_err(dev, "failed to allocate buffer object\n");
-			return PTR_ERR(bo);
-		}
+		drm_err(dev, "failed to allocate buffer object\n");
+		return PTR_ERR(bo);
 	}
 
-	msm_gem_object_set_name(bo, "stolenfb");
+	msm_gem_object_set_name(bo, "fb");
 
 	ret = drm_gem_handle_create(file, bo, &handle);
 	if (ret)
@@ -164,6 +165,15 @@ int msm_fbdev_driver_fbdev_probe(struct drm_fb_helper *helper,
 		ret = PTR_ERR(fbi->screen_buffer);
 		goto err_msm_gem_unpin;
 	}
+	/*
+	 * The preferred MSM_BO_STOLEN allocation can reuse memory that was
+	 * populated by the bootloader.  It is not guaranteed to be cleared.
+	 * On munch this showed a garbled upper half of the OLED until fbcon
+	 * overwrote it.  A framebuffer must start black, not with stale pixels.
+	 * The mapping is write-combined; the first console redraw/flush happens
+	 * after this probe returns.
+	 */
+	memset(fbi->screen_buffer, 0, bo->size);
 	fbi->screen_size = bo->size;
 	fbi->fix.smem_start = paddr;
 	fbi->fix.smem_len = bo->size;
