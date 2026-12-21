@@ -781,22 +781,6 @@
 	};
 };
 
-&i2c15 {
-	clock-frequency = <100000>;
-	status = "okay";
-
-	typec-mux@42 {
-		compatible = "fcs,fsa4480";
-		reg = <0x42>;
-		/* Not present on this munch unit: I2C probe returns -ENODEV.
-		 * USB2 OTG works through PM8150B TCPM without this SBU mux. */
-		status = "disabled";
-
-		vcc-supply = <&vreg_bob>;
-
-	};
-};
-
 &i2c16 {
 	status = "okay";
 
@@ -1290,7 +1274,10 @@
 };
 
 &usb_1 {
-	/* USB 2.0 only */
+	/* Stock munch overlay16 removes the QMP USB3/DP PHY and restricts DWC3
+	 * to high-speed.  Do not re-enable the generic SM8250 combo PHY here.
+	 * The stock FSA4480 is on qupv3_se11_i2c = i2c11 (not i2c15), used for
+	 * USB-C SBU switching; it is not needed for the verified USB2 OTG path. */
 	qcom,select-utmi-as-pipe-clk;
 	status = "okay";
 };
