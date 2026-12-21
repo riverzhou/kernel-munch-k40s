@@ -889,7 +889,10 @@
 	cs-gpios = <&tlmm 11 GPIO_ACTIVE_LOW>;
 
 	touchscreen@0 {
-		compatible = "focaltech,ft8756-spi";
+		/* Stock munch uses FocalTech focaltech_spi configured for FT3658U
+		 * (app ID 56:52), not the I2C edt-ft5x06 driver.
+		 */
+		compatible = "xiaomi,munch-ft3658u";
 		reg = <0>;
 
 		spi-max-frequency = <6000000>;
@@ -897,11 +900,17 @@
 		pinctrl-0 = <&ts_active>;
 		pinctrl-names = "default";
 
-		irq-gpio = <&tlmm 39 IRQ_TYPE_EDGE_FALLING>;
-		reset-gpio = <&tlmm 33 GPIO_ACTIVE_HIGH>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <39 IRQ_TYPE_EDGE_FALLING>;
+		reset-gpios = <&tlmm 33 GPIO_ACTIVE_LOW>;
 
-		vio-supply = <&vreg_l10c_3p0>;
-		ibb-supply = <&vreg_l1c_1p8>;
+		/* Stock munch: VIO=PM8150L L1C 1.8V, VDD=PM8150L L10C.
+		 * Raw FT3658U coordinates use 1/8-pixel units.
+		 */
+		vio-supply = <&vreg_l1c_1p8>;
+		vdd-supply = <&vreg_l10c_3p0>;
+		touchscreen-size-x = <8640>;
+		touchscreen-size-y = <19200>;
 	};
 };
 
