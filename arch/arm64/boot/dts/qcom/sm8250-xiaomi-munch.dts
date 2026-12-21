@@ -179,7 +179,7 @@
 };
 
 &adsp {
-	firmware-name = "qcom/sm8250/xiaomi/alioth/adsp.mbn";
+	firmware-name = "qcom/sm8250/xiaomi/munch/adsp.mbn";
 	status = "okay";
 };
 
@@ -281,7 +281,11 @@
 
 		vreg_l14a_1p88: ldo14 {
 			regulator-name = "vreg_l14a_1p88";
-			regulator-min-microvolt = <1800000>;
+			/* Stock munch overlay16 (model xiaomi munch, board-id 50)
+			 * L11R supply vddio is exactly 1880000 uV.  A range starting
+			 * at 1800000 left RPMH at 1.80 V and caused panel flicker.
+			 */
+			regulator-min-microvolt = <1880000>;
 			regulator-max-microvolt = <1880000>;
 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
 		};
@@ -437,7 +441,7 @@
 };
 
 &cdsp {
-	firmware-name = "qcom/sm8250/xiaomi/alioth/cdsp.mbn";
+	firmware-name = "qcom/sm8250/xiaomi/munch/cdsp.mbn";
 	status = "okay";
 };
 
@@ -675,7 +679,7 @@
 
 	zap-shader {
 		memory-region = <&gpu_mem>;
-		firmware-name = "qcom/sm8250/xiaomi/alioth/a650_zap.mbn";
+		firmware-name = "qcom/sm8250/xiaomi/munch/a650_zap.mbn";
 	};
 };
 
@@ -688,7 +692,7 @@
 	status = "okay";
 
 	panel: panel@0 {
-		compatible = "xiaomi,alioth-ams667xx01";
+		compatible = "xiaomi,munch-l11r-38080a";
 		reg = <0>;
 
 		pinctrl-0 = <&sde_dsi_active &sde_te_active_sleep>;
@@ -784,17 +788,12 @@
 	typec-mux@42 {
 		compatible = "fcs,fsa4480";
 		reg = <0x42>;
+		/* Not present on this munch unit: I2C probe returns -ENODEV.
+		 * USB2 OTG works through PM8150B TCPM without this SBU mux. */
+		status = "disabled";
 
 		vcc-supply = <&vreg_bob>;
 
-		mode-switch;
-		orientation-switch;
-
-		port {
-			fsa4480_sbu_mux: endpoint {
-				remote-endpoint = <&pm8150b_typec_sbu_out>;
-			};
-		};
 	};
 };
 
@@ -961,7 +960,7 @@
 
 &pm8150b_vbus {
 	regulator-min-microamp = <500000>;
-	regulator-max-microamp = <3000000>;
+	regulator-max-microamp = <500000>;
 	status = "okay";
 };
 
@@ -977,19 +976,19 @@
 		data-role = "dual";
 		try-power-role = "sink";
 		self-powered;
+		vbus-supply = <&pm8150b_vbus>;
 
-		op-sink-microwatt = <33000000>;
+		op-sink-microwatt = <2500000>;
 
-		source-pdos = <PDO_FIXED(5000, 3000,
+		source-pdos = <PDO_FIXED(5000, 500,
 					  PDO_FIXED_DUAL_ROLE |
 					  PDO_FIXED_USB_COMM |
 					  PDO_FIXED_DATA_SWAP)>;
 
-		sink-pdos = <PDO_FIXED(5000, 3000,
+		sink-pdos = <PDO_FIXED(5000, 500,
 					   PDO_FIXED_DUAL_ROLE |
 					   PDO_FIXED_USB_COMM |
-					   PDO_FIXED_DATA_SWAP)
-					   PDO_VAR(5000, 9000, 3500)>;
+					   PDO_FIXED_DATA_SWAP)>;
 
 		ports {
 			#address-cells = <1>;
@@ -1002,13 +1001,6 @@
 				};
 			};
 
-			port@1 {
-				reg = <1>;
-
-				pm8150b_typec_sbu_out: endpoint {
-					remote-endpoint = <&fsa4480_sbu_mux>;
-				};
-			};
 		};
 	};
 };
@@ -1115,7 +1107,7 @@
 };
 
 &slpi {
-	firmware-name = "qcom/sm8250/xiaomi/alioth/slpi.mbn";
+	firmware-name = "qcom/sm8250/xiaomi/munch/slpi.mbn";
 	status = "okay";
 };
 
@@ -1340,6 +1332,6 @@
 };
 
 &venus {
-	firmware-name = "qcom/sm8250/xiaomi/alioth/venus.mbn";
+	firmware-name = "qcom/sm8250/xiaomi/munch/venus.mbn";
 	status = "okay";
 };

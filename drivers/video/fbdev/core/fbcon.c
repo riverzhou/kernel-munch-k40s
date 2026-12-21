@@ -174,7 +174,14 @@ static const struct consw fb_con;
 
 #define advance_row(p, delta) (unsigned short *)((unsigned long)(p) + (delta) * vc->vc_size_row)
 
-static bool fbcon_cursor_blink = true;
+/*
+ * K40S munch L11R workaround: on this command-mode DSI panel, every fbcon
+ * cursor-blink dirty flush triggers a DPU commit that makes the whole OLED
+ * panel flash.  Keep the cursor visible but do not queue the blink worker
+ * before userspace can adjust the sysfs attribute.  This is software-only;
+ * no display power, clock or brightness register setting is changed.
+ */
+static bool fbcon_cursor_blink;
 
 #define divides(a, b)	((!(a) || (b)%(a)) ? 0 : 1)
 
