@@ -967,14 +967,29 @@
 		self-powered;
 		vbus-supply = <&pm8150b_vbus>;
 
-		op-sink-microwatt = <2500000>;
+		/*
+		 * Stock usbpd_pm allows up to 12 V / 6.2 A bus and 12.4 A
+		 * battery current with its charge pump.  Until that pump and
+		 * its thermal mitigation are available in mainline, expose a
+		 * conservative 18 W PD subset: at most stock bus voltage and
+		 * well below stock bus/battery current limits.
+		 */
+		op-sink-microwatt = <18000000>;
 
 		source-pdos = <PDO_FIXED(5000, 500,
 					  PDO_FIXED_DUAL_ROLE |
 					  PDO_FIXED_USB_COMM |
 					  PDO_FIXED_DATA_SWAP)>;
 
-		sink-pdos = <PDO_FIXED(5000, 500,
+		sink-pdos = <PDO_FIXED(5000, 1500,
+					   PDO_FIXED_DUAL_ROLE |
+					   PDO_FIXED_USB_COMM |
+					   PDO_FIXED_DATA_SWAP)
+			      PDO_FIXED(9000, 1500,
+					   PDO_FIXED_DUAL_ROLE |
+					   PDO_FIXED_USB_COMM |
+					   PDO_FIXED_DATA_SWAP)
+			      PDO_FIXED(12000, 1500,
 					   PDO_FIXED_DUAL_ROLE |
 					   PDO_FIXED_USB_COMM |
 					   PDO_FIXED_DATA_SWAP)>;
