@@ -44,6 +44,7 @@ modem/persist/fsg 等分区，也不要重新上锁。
 | 路径 | 内容 |
 |---|---|
 | [`docs/`](docs/) | 阶段记录、根因分析、硬件审计、交接文档；推荐先读 [内核精简/休眠/initramfs 记录](docs/lean-kernel-sleep-initramfs-2026-12-22.md) |
+| [`骁龙 870 移植复盘`](docs/snapdragon870-porting-playbook-2026-12-22.md) | 面向其它 SD870/kona 项目的完整经验、教训、失败索引、检查表与调试方法 |
 | [`scripts/`](scripts/) | 配置生成、构建、模块安装、initramfs 重建、对齐包装与打包脚本 |
 | [`kernel/configs/`](kernel/configs/) | munch 配置片段、增强基线、lean 片段和最终 effective config |
 | [`kernel/dts/`](kernel/dts/sm8250-xiaomi-munch.dts) | 最终 munch DTS 快照 |
@@ -192,6 +193,7 @@ without explicit authorization.
 | Path | Contents |
 |---|---|
 | [`docs/`](docs/) | Bring-up stages, root-cause reports, hardware audits, hand-offs; start with the [lean kernel/sleep/initramfs report](docs/lean-kernel-sleep-initramfs-2026-12-22.md) |
+| [Snapdragon 870 porting retrospective](docs/snapdragon870-porting-playbook-2026-12-22.md) | Complete transferable lessons, root-cause methods, failure index and checklists for other SD870/kona projects |
 | [`scripts/`](scripts/) | Config generation, build, module install, slim initramfs, alignment wrapper and packaging scripts |
 | [`kernel/configs/`](kernel/configs/) | munch fragments, enhanced baseline, lean fragment and final effective config |
 | [`kernel/dts/`](kernel/dts/sm8250-xiaomi-munch.dts) | Final munch DTS snapshot |

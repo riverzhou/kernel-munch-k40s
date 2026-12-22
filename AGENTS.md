@@ -18,6 +18,11 @@
 
 以上均为调研结论/待验证假设，**实现和实机写操作等待用户明确指令**。本地只读证据快照 `artifacts/research-seven-baseline.txt`，stock sensor config 副本 `artifacts/research-stock-sensors/`（均 ignored，本地）。下一步：确认用户先做哪组；建议顺序是传感器平台(2/3/5) → modem/GNSS(7/4) → 相机(6) → 快充(1，遥测可提前)。
 
+**整个项目的经验/心得/教训与面向其它 SD870 项目的移植方法**已汇总到
+`docs/snapdragon870-porting-playbook-2026-12-22.md`（包含原则、阶段门槛、资料权威顺序、
+显示冻结二分/音频多层/休眠与 A-B 系统坑、失败索引、安全/验收检查表、GitHub 发布经验）；
+它是方法论入口，详情以各专项文档和 artifacts 证据为准。
+
 ## 代码仓库与发布（2026-12-22 08:15）
 
 - 工作区 `D:\GitHub\K40S` 的 Git 分支为 `main`；唯一用于发布的 GitHub 远端名 `github`：
