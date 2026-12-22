@@ -1,0 +1,93 @@
+# K40S munch: real panel, mainline fbcon, USB host peripherals and USB displays.
+CONFIG_DRM_PANEL_XIAOMI_MUNCH_L11R=y
+CONFIG_FB_DEVICE=y
+
+# USB OTG host peripheral class drivers must be built in: /lib/modules for the
+# first bring-up kernel was not populated, so =m drivers would not be available.
+CONFIG_HID_GENERIC=y
+CONFIG_INPUT_EVDEV=y
+CONFIG_USB_STORAGE=y
+CONFIG_USB_UAS=y
+CONFIG_USB_USBNET=y
+CONFIG_USB_RTL8152=y
+CONFIG_USB_NET_AX88179_178A=y
+CONFIG_USB_NET_AX8817X=y
+CONFIG_USB_NET_CDCETHER=y
+CONFIG_USB_NET_CDC_NCM=y
+CONFIG_USB_NET_RNDIS_HOST=y
+CONFIG_USB_NET_SMSC95XX=y
+CONFIG_USB_NET_SMSC75XX=y
+CONFIG_USB_NET_DM9601=y
+CONFIG_USB_NET_MCS7830=y
+CONFIG_USB_NET_PLUSB=y
+
+# USB2 DisplayLink external displays over an OTG host port; Type-C DP protocol
+# support is also built for hardware that exposes the QMP/DP wiring.
+CONFIG_DRM_UDL=y
+CONFIG_TYPEC_DP_ALTMODE=y
+
+# Remaining boot warnings: dependencies were =m or absent although no matching
+# modules were installed for the first bring-up kernel.
+CONFIG_DEVFREQ_THERMAL=y
+CONFIG_INTERCONNECT_QCOM_OSM_L3=y
+CONFIG_BINFMT_MISC=y
+CONFIG_QRTR=y
+CONFIG_QCOM_PD_MAPPER=y
+CONFIG_QCOM_SYSMON=y
+# Audio bring-up candidate: stock signed ADSP firmware is supplied in the
+# early initramfs.  PAS must be built-in (and not try to load firmware before
+# it is available).  The baseline ALSA/SND/SM8250 codec options are restored
+# by removing the previous SOUND=n override.
+CONFIG_QCOM_Q6V5_PAS=y
+CONFIG_SOUND=y
+
+# Enable the BTF information required by the existing BPF LSM and by
+# systemd's optional RestrictFileSystems hardening.  Keep the distribution's
+# original LSM ordering.
+CONFIG_BPF_LSM=y
+CONFIG_LSM="landlock,lockdown,yama,loadpin,safesetid,integrity,bpf"
+# CONFIG_DEBUG_INFO_NONE is not set
+CONFIG_DEBUG_INFO=y
+CONFIG_DEBUG_INFO_DWARF_TOOLCHAIN_DEFAULT=y
+CONFIG_DEBUG_INFO_BTF=y
+
+# PM8150 PON is probed as a platform device on munch; it was only =m in
+# the baseline config and no matching module is installed.  Build it in so
+# the existing pm8941-pwrkey child can register KEY_POWER input.
+CONFIG_POWER_RESET_QCOM_PON=y
+
+CONFIG_TOUCHSCREEN_MUNCH_FT3658U=y
+# GENI SPI master for SPI4 @ 0x990000 (touch bus); baseline had it as module
+# without installed modules, so the controller never bound and no spi_device
+# reached munch-ft3658u.
+CONFIG_SPI_QCOM_GENI=y
+# Remove kernel framebuffer Tux logo entirely during boot.
+# CONFIG_LOGO is not set
+# Audio bring-up candidate: munch uses I2C CS35L41 smart amps; no modules are
+# installed in the rootfs so build the codec drivers in. WCD938X is kept built
+# in for the SM8250 machine-card dependencies, not claimed as present hardware.
+CONFIG_SND_SOC_CS35L41=y
+CONFIG_SND_SOC_CS35L41_I2C=y
+CONFIG_SND_SOC_CS35L41_SPI=y
+CONFIG_SND_SOC_WCD938X=y
+CONFIG_SND_SOC_WCD938X_SDW=y
+# munch stock overlay16 uses SoundWire WSA881x amps + WCD938x codec, not CS35.
+CONFIG_SND_SOC_WSA881X=y
+CONFIG_SOUNDWIRE_QCOM=y
+# SoundWire iface clocks are supplied by LPASS RX/TX/WSA macros; baseline had
+# these as uninstalled modules even though the DTS sound graph needs them.
+CONFIG_SND_SOC_LPASS_MACRO_COMMON=y
+CONFIG_SND_SOC_LPASS_RX_MACRO=y
+CONFIG_SND_SOC_LPASS_TX_MACRO=y
+CONFIG_SND_SOC_LPASS_WSA_MACRO=y
+CONFIG_SND_SOC_LPASS_VA_MACRO=y
+
+# PM8150B SMB5 charger: mainline qcom_smbx SMB5 support + ADC5 USB V/I.
+# Battery profile uses the stock 4.44 V float voltage; fast-charge current is
+# deliberately capped at the stock cold-tier 2.2 A until the fuel gauge and
+# thermal/charge-pump protection are validated.
+CONFIG_CHARGER_QCOM_SMB2=y
+CONFIG_QCOM_VADC_COMMON=y
+CONFIG_QCOM_SPMI_VADC=y
+CONFIG_QCOM_SPMI_ADC5=y
+CONFIG_SND_SOC_TFA9873=m

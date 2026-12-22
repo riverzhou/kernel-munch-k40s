@@ -1,0 +1,14 @@
+munch-mark-boot-successful.service           enabled         enabled
+qbootctl.service                             masked          enabled
+Current slot: _a
+SLOT _a:
+	Active      : 1
+	Successful  : 1
+	Bootable    : 1
+SLOT _b:
+	Active      : 0
+	Successful  : 1
+	Bootable    : 1
+t 1000000
+Status: install ok installed
+Version: 0.2.2-1build1

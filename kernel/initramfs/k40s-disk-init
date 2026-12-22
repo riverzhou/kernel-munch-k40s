@@ -1,0 +1,111 @@
+#!/bin/busybox sh
+# K40S munch (Ubuntu 26.04.1, Linux 7.3.10) minimal disk initramfs.
+#
+# This archive contains only a static BusyBox, this script, and the ADSP
+# firmware needed by the built-in Qualcomm PAS driver before the persistent
+# root filesystem exists.  Other firmware (Venus) and all modules load from
+# the root filesystem through udev.  The RNDIS+ACM gadget is created early so
+# systemd-networkd's persistent usb0 configuration and sshd are reachable as
+# soon as PID 1 starts.
+
+BB=/bin/busybox
+G=/sys/kernel/config/usb_gadget/g1
+ROOT=/sysroot
+PATH=/bin:/sbin:/usr/bin:/usr/sbin
+
+say() {
+    printf '%s\n' "K40S: $*" > /dev/tty0 2>/dev/null || true
+}
+
+fail() {
+    say "ERROR: $*"
+    say "entering initramfs rescue shell"
+    exec $BB sh
+}
+
+mount_pseudo_filesystems() {
+    $BB mkdir -p /dev /proc /sys /sys/kernel/config /run "$ROOT"
+    $BB mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
+    $BB mount -t proc proc /proc || fail "cannot mount /proc"
+    $BB mount -t sysfs sysfs /sys || fail "cannot mount /sys"
+    $BB mount -t configfs none /sys/kernel/config 2>/dev/null || true
+    $BB mount -t tmpfs -o mode=755 tmpfs /run || fail "cannot mount /run"
+}
+
+create_rndis_acm_gadget() {
+    $BB mkdir -p "$G" || return 0
+    cd "$G" || return 0
+
+    echo 0x1d6b > idVendor
+    echo 0x0106 > idProduct
+    echo 0xEF > bDeviceClass
+    echo 0x02 > bDeviceSubClass
+    echo 0x01 > bDeviceProtocol
+
+    $BB mkdir -p strings/0x409
+    echo munch-7310-net-first > strings/0x409/serialnumber
+    echo Xiaomi > strings/0x409/manufacturer
+    echo "K40S Ubuntu 26.04.1 RNDIS + ACM" > strings/0x409/product
+
+    $BB mkdir -p configs/c.1/strings/0x409
+    echo "RNDIS Network + ACM Serial" > configs/c.1/strings/0x409/configuration
+    echo 250 > configs/c.1/MaxPower
+
+    $BB mkdir -p functions/rndis.usb0 || return 0
+    $BB mkdir -p functions/acm.usb0 || return 0
+    echo RNDIS > functions/rndis.usb0/os_desc/interface.rndis/compatible_id
+    echo 5162001 > functions/rndis.usb0/os_desc/interface.rndis/sub_compatible_id
+    echo 34:c9:f0:11:40:d1 > functions/rndis.usb0/host_addr 2>/dev/null || true
+    echo 34:c9:f0:11:40:d0 > functions/rndis.usb0/dev_addr 2>/dev/null || true
+    $BB ln -sf functions/rndis.usb0 configs/c.1/
+    $BB ln -sf functions/acm.usb0 configs/c.1/
+
+    # Microsoft OS descriptors let Windows bind usb8023/rndis automatically.
+    echo 0xcd > os_desc/b_vendor_code
+    echo MSFT100 > os_desc/qw_sign
+    echo 1 > os_desc/use
+    $BB ln -sf configs/c.1 os_desc/
+
+    # DWC3 is built in, so the UDC normally exists immediately.  Tolerate a
+    # slower probe without making an unplugged boot wait indefinitely.
+    i=0
+    while [ "$i" -lt 10 ]; do
+        UDC=$($BB ls /sys/class/udc 2>/dev/null | $BB head -n 1)
+        [ -n "$UDC" ] && break
+        $BB sleep 1
+        i=$((i + 1))
+    done
+    if [ -n "$UDC" ]; then
+        echo "$UDC" > UDC 2>/dev/null || say "WARN: cannot bind UDC $UDC"
+    else
+        say "WARN: no UDC found; continuing without USB gadget"
+    fi
+    cd /
+}
+
+mount_root_and_switch() {
+    say "mounting /dev/sda34 on $ROOT"
+    i=0
+    while [ ! -b /dev/sda34 ] && [ "$i" -lt 10 ]; do
+        $BB sleep 1
+        i=$((i + 1))
+    done
+    $BB mount -t ext4 -o rw,noatime /dev/sda34 "$ROOT" \
+        || fail "cannot mount /dev/sda34 (userdata/root filesystem)"
+
+    [ -x "$ROOT/usr/lib/systemd/systemd" ] || fail "persistent root has no systemd"
+    [ -x "$ROOT/usr/bin/systemctl" ] || fail "persistent root has no systemctl"
+
+    for d in dev proc sys run; do
+        $BB mkdir -p "$ROOT/$d"
+        $BB mount --move "/$d" "$ROOT/$d" || fail "cannot move /$d into new root"
+    done
+    export HOME=/ TERM=linux PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    $BB sync 2>/dev/null || true
+    exec $BB switch_root "$ROOT" /usr/lib/systemd/systemd
+}
+
+mount_pseudo_filesystems
+say "Linux $($BB uname -r): minimal disk initramfs"
+create_rndis_acm_gadget
+mount_root_and_switch

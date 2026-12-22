@@ -1,0 +1,47 @@
+# Large local build products / firmware / flash dumps / measurement captures.
+/artifacts/*
+/downloads/
+
+# Keep only the small, reviewable final configuration and verification files.
+!/artifacts/README.md
+!/artifacts/enhancement-round/
+/artifacts/enhancement-round/*
+!/artifacts/enhancement-round/final-rootfs-config/
+!/artifacts/enhancement-round/final-101-runtime-proof.txt
+!/artifacts/enhancement-round/final-101-sleep-proof.txt
+!/artifacts/enhancement-round/final-lean-runtime-proof.txt
+!/artifacts/enhancement-round/final-initramfs-manifest.txt
+
+# Generic binary / build outputs (if produced outside the ignored tree).
+*.img
+*.img.gz
+*.cpio
+*.cpio.gz
+*.ko
+*.o
+*.a
+*.so
+*.zst
+*.wav
+*.bin
+*.elf
+*.deb
+*.zip
+*.7z
+*.tar
+*.tar.*
+*.tgz
+*.log.gz
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor/tool state.
+.vscode/
+.idea/
+*.swp
+*~

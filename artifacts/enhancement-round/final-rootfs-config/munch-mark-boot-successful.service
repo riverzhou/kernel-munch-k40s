@@ -1,0 +1,12 @@
+[Unit]
+Description=Mark munch A/B slot a as boot successful
+After=local-fs.target systemd-udevd.service
+ConditionPathExists=/usr/bin/qbootctl
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c "for i in 1 2 3 4 5; do /usr/bin/qbootctl -m a && exit 0; sleep 1; done; exit 0"
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,21 @@
+# K40S (munch) initial headless bring-up overrides.
+# Base: Nura SM8250 munch postmarketOS config, refreshed against Linux 7.3.10.
+CONFIG_LOCALVERSION="-munch-ubuntu"
+# CONFIG_LOCALVERSION_AUTO is not set
+CONFIG_DEFAULT_HOSTNAME="munch"
+# Keep the first bring-up build small and reproducible.
+# CONFIG_DEBUG_INFO is not set
+CONFIG_DEBUG_INFO_NONE=y
+# CONFIG_DEBUG_INFO_BTF is not set
+# CONFIG_DEBUG_INFO_DWARF5 is not set
+# USB gadget is required in the initramfs; promote all relevant tristates to built-in.
+CONFIG_USB_LIBCOMPOSITE=y
+CONFIG_USB_U_ETHER=y
+CONFIG_USB_F_RNDIS=y
+CONFIG_USB_F_ECM=y
+CONFIG_USB_CONFIGFS=y
+CONFIG_USB_CONFIGFS_RNDIS=y
+CONFIG_USB_CONFIGFS_ECM=y
+CONFIG_USB_CONFIGFS_ECM_SUBSET=y
+CONFIG_USB_CONFIGFS_SERIAL=y
+CONFIG_USB_CONFIGFS_ACM=y

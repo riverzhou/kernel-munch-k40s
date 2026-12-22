@@ -1,0 +1,20 @@
+﻿START 2026-12-21T10:33:02.2251233+08:00
+Elevated=True
+PNPUTIL_EXIT=0
+Microsoft PnP 工具
+
+正在添加驱动程序包:  android_winusb.inf
+已成功添加驱动程序程序包。
+发布名称:         oem81.inf
+驱动程序包已安装在设备上: USB\VID_18D1&PID_D00D\b37c8cfe
+
+驱动程序包总数:  1
+已添加驱动程序包数:  1
+
+DEVICE_STATUS=OK
+DEVICE_PROBLEM=CM_PROB_NONE
+DEVICE_CLASS=AndroidUsbDeviceClass
+DEVICE_NAME=Android Bootloader Interface
+DEVICE_SERVICE=WinUSB
+DEVICE_DRIVERVERSION=11.0.0.0
+DONE 2026-12-21T10:33:09.1070815+08:00

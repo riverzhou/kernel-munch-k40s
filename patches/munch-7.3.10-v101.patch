@@ -1,0 +1,6115 @@
+From b6645f5840397fcdec5e3f0994bc2fb9ede25609 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Mon, 21 Dec 2026 12:06:48 +0800
+Subject: [PATCH 01/13] arm64: dts: qcom: add initial Redmi K40S (munch)
+ bring-up DTS
+
+Import the custom munch device tree from the BareDroid v1.0.2-munch reference and adapt it to Linux 7.3.10: drop references to PM8150B fuel-gauge/charger labels absent upstream and rename the additional 3.1872 GHz CPU7 OPP label to avoid colliding with upstream 3.0912 GHz cpu7_opp21. This is an audited starting point for headless RAM-boot bring-up, not complete handset support.
+---
+ arch/arm64/boot/dts/qcom/Makefile             |    3 +
+ .../boot/dts/qcom/sm8250-xiaomi-munch.dts     | 1345 +++++++++++++++++
+ 2 files changed, 1348 insertions(+)
+ create mode 100644 arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
+
+diff --git a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefile
+index 1c86e7e98f55d539f5292816ce06c9a46bd4904c..7516ff97fdaa04b626369a055bcb01132091dcaf 100644
+--- a/arch/arm64/boot/dts/qcom/Makefile
++++ b/arch/arm64/boot/dts/qcom/Makefile
+@@ -473,3 +473,6 @@ x1p64100-microsoft-denali-el2-dtbs	:= x1p64100-microsoft-denali.dtb x1-el2.dtbo
+ dtb-$(CONFIG_ARCH_QCOM)	+= x1p64100-microsoft-denali.dtb x1p64100-microsoft-denali-el2.dtb
+ x1p42100-microsoft-sp12in-el2-dtbs	:= x1p42100-microsoft-sp12in.dtb x1-el2.dtbo
+ dtb-$(CONFIG_ARCH_QCOM)	+= x1p42100-microsoft-sp12in.dtb x1p42100-microsoft-sp12in-el2.dtb
++
++dtb-$(CONFIG_ARCH_QCOM)	+= sm8250-xiaomi-munch.dtb
++DTC_FLAGS_sm8250-xiaomi-munch := -@
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts b/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
+new file mode 100644
+index 0000000000000000000000000000000000000000..bb25cae7467edcd900bd368792471ee5d3cfdb7b
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
+@@ -0,0 +1,1345 @@
++// SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
++/*
++ * Copyright (c) 2025 Vitalii Skorkin <nikroks@mainlining.org>
++ */
++
++/dts-v1/;
++
++#include <dt-bindings/arm/qcom,ids.h>
++#include <dt-bindings/leds/common.h>
++#include <dt-bindings/media/video-interfaces.h>
++#include <dt-bindings/phy/phy.h>
++#include <dt-bindings/regulator/qcom,rpmh-regulator.h>
++#include <dt-bindings/sound/qcom,q6afe.h>
++#include <dt-bindings/sound/qcom,q6asm.h>
++#include <dt-bindings/usb/pd.h>
++#include "sm8250.dtsi"
++#include "pm8150.dtsi"
++#include "pm8150b.dtsi"
++#include "pm8150l.dtsi"
++
++/*
++ * Delete following upstream (sm8250.dtsi) reserved
++ * memory mappings which are different on this device.
++ */
++/delete-node/ &adsp_mem;
++/delete-node/ &cdsp_secure_heap;
++/delete-node/ &slpi_mem;
++/delete-node/ &spss_mem;
++/delete-node/ &xbl_aop_mem;
++
++/ {
++
++	model = "Qualcomm Technologies, Inc. xiaomi munch";
++	compatible = "xiaomi,munch", "qcom,kona-mtp", "qcom,kona", "qcom,sm8250";
++	chassis-type = "handset";
++
++	/* required for bootloader to select correct board */
++	qcom,msm-id = <QCOM_ID_SM8250 0x20001>; /* SM8250 v2.1 */
++	qcom,board-id = <50 0>, <0 0>;
++
++	aliases {
++		serial0 = &uart6;
++	};
++
++	chosen {
++		#address-cells = <2>;
++		#size-cells = <2>;
++		ranges;
++	};
++
++	battery: battery {
++		compatible = "simple-battery";
++		charge-full-design-microamp-hours = <4500000>;
++		energy-full-design-microwatt-hours = <17500000>;
++		voltage-min-design-microvolt = <3400000>;
++		voltage-max-design-microvolt = <4460000>;
++	};
++
++	gpio_keys: gpio-keys {
++		compatible = "gpio-keys";
++
++		pinctrl-0 = <&vol_up_n>;
++		pinctrl-names = "default";
++
++		key-vol-up {
++			label = "Volume Up";
++			gpios = <&pm8150_gpios 6 GPIO_ACTIVE_LOW>;
++			linux,code = <KEY_VOLUMEUP>;
++			debounce-interval = <15>;
++			linux,can-disable;
++			wakeup-source;
++		};
++	};
++
++	vph_pwr: vph-pwr-regulator {
++		compatible = "regulator-fixed";
++		regulator-name = "vph_pwr";
++		regulator-min-microvolt = <3700000>;
++		regulator-max-microvolt = <3700000>;
++	};
++
++	/* S6c is really ebi.lvl but it's there for supply map completeness sake. */
++	vreg_s6c_0p88: smpc6-regulator {
++		compatible = "regulator-fixed";
++		regulator-name = "vreg_s6c_0p88";
++		regulator-min-microvolt = <880000>;
++		regulator-max-microvolt = <880000>;
++		regulator-always-on;
++		vin-supply = <&vph_pwr>;
++	};
++
++	qca6390-pmu {
++		compatible = "qcom,qca6390-pmu";
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&bt_en_state>, <&wlan_en_state>;
++
++		vddaon-supply = <&vreg_s6a_0p95>;
++		vddpmu-supply = <&vreg_s6a_0p95>;
++		vddrfa0p95-supply = <&vreg_s6a_0p95>;
++		vddrfa1p3-supply = <&vreg_s8c_1p35>;
++		vddrfa1p9-supply = <&vreg_s5a_1p9>;
++		vddpcie1p3-supply = <&vreg_s8c_1p35>;
++		vddpcie1p9-supply = <&vreg_s5a_1p9>;
++		vddio-supply = <&vreg_s4a_1p8>;
++
++		wlan-enable-gpios = <&tlmm 20 GPIO_ACTIVE_HIGH>;
++		bt-enable-gpios = <&tlmm 21 GPIO_ACTIVE_HIGH>;
++
++		regulators {
++			vreg_pmu_rfa_cmn: ldo0 {
++				regulator-name = "vreg_pmu_rfa_cmn";
++			};
++
++			vreg_pmu_aon_0p59: ldo1 {
++				regulator-name = "vreg_pmu_aon_0p59";
++			};
++
++			vreg_pmu_wlcx_0p8: ldo2 {
++				regulator-name = "vreg_pmu_wlcx_0p8";
++			};
++
++			vreg_pmu_wlmx_0p85: ldo3 {
++				regulator-name = "vreg_pmu_wlmx_0p85";
++			};
++
++			vreg_pmu_btcmx_0p85: ldo4 {
++				regulator-name = "vreg_pmu_btcmx_0p85";
++			};
++
++			vreg_pmu_rfa_0p8: ldo5 {
++				regulator-name = "vreg_pmu_rfa_0p8";
++			};
++
++			vreg_pmu_rfa_1p2: ldo6 {
++				regulator-name = "vreg_pmu_rfa_1p2";
++			};
++
++			vreg_pmu_rfa_1p7: ldo7 {
++				regulator-name = "vreg_pmu_rfa_1p7";
++			};
++
++			vreg_pmu_pcie_0p9: ldo8 {
++				regulator-name = "vreg_pmu_pcie_0p9";
++			};
++
++			vreg_pmu_pcie_1p8: ldo9 {
++				regulator-name = "vreg_pmu_pcie_1p8";
++			};
++		};
++	};
++
++	reserved-memory {
++		xbl_aop_mem: xbl-aop@80700000 {
++			reg = <0x0 0x80600000 0x0 0x260000>;
++			no-map;
++		};
++
++		slpi_mem: slpi@88c00000 {
++			reg = <0x0 0x88c00000 0x0 0x2f00000>;
++			no-map;
++		};
++
++		adsp_mem: adsp@8bb00000 {
++			reg = <0x0 0x8bb00000 0x0 0x2500000>;
++			no-map;
++		};
++
++		spss_mem: spss@8e000000 {
++			reg = <0x0 0x8e000000 0x0 0x100000>;
++			no-map;
++		};
++
++		cdsp_secure_heap: cdsp-secure-heap@8e100000 {
++			reg = <0x0 0x8e100000 0x0 0x4600000>;
++			no-map;
++		};
++	};
++};
++
++&adsp {
++	firmware-name = "qcom/sm8250/xiaomi/alioth/adsp.mbn";
++	status = "okay";
++};
++
++&apps_rsc {
++	pm8150-rpmh-regulators {
++		compatible = "qcom,pm8150-rpmh-regulators";
++		qcom,pmic-id = "a";
++
++		vdd-s1-supply = <&vph_pwr>;
++		vdd-s2-supply = <&vph_pwr>;
++		vdd-s3-supply = <&vph_pwr>;
++		vdd-s4-supply = <&vph_pwr>;
++		vdd-s5-supply = <&vph_pwr>;
++		vdd-s6-supply = <&vph_pwr>;
++		vdd-s7-supply = <&vph_pwr>;
++		vdd-s8-supply = <&vph_pwr>;
++		vdd-s9-supply = <&vph_pwr>;
++		vdd-s10-supply = <&vph_pwr>;
++		vdd-l1-l8-l11-supply = <&vreg_s6c_0p88>;
++		vdd-l2-l10-supply = <&vreg_bob>;
++		vdd-l3-l4-l5-l18-supply = <&vreg_s6a_0p95>;
++		vdd-l6-l9-supply = <&vreg_s8c_1p35>;
++		vdd-l7-l12-l14-l15-supply = <&vreg_s5a_1p9>;
++		vdd-l13-l16-l17-supply = <&vreg_bob>;
++
++		/* (S1+S2+S3) - cx.lvl (ARC) */
++
++		vreg_s4a_1p8: smps4 {
++			regulator-name = "vreg_s4a_1p8";
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <1920000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_s5a_1p9: smps5 {
++			regulator-name = "vreg_s5a_1p9";
++			regulator-min-microvolt = <1824000>;
++			regulator-max-microvolt = <2040000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_s6a_0p95: smps6 {
++			regulator-name = "vreg_s6a_0p95";
++			regulator-min-microvolt = <600000>;
++			regulator-max-microvolt = <1128000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l2a_3p1: ldo2 {
++			regulator-name = "vreg_l2a_3p1";
++			regulator-min-microvolt = <3072000>;
++			regulator-max-microvolt = <3072000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l3a_0p9: ldo3 {
++			regulator-name = "vreg_l3a_0p9";
++			regulator-min-microvolt = <928000>;
++			regulator-max-microvolt = <932000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		/* L4 - lmx.lvl (ARC) */
++
++		vreg_l5a_0p88: ldo5 {
++			regulator-name = "vreg_l5a_0p88";
++			regulator-min-microvolt = <880000>;
++			regulator-max-microvolt = <880000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l6a_1p2: ldo6 {
++			regulator-name = "vreg_l6a_1p2";
++			regulator-min-microvolt = <1200000>;
++			regulator-max-microvolt = <1200000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l9a_1p2: ldo9 {
++			regulator-name = "vreg_l9a_1p2";
++			regulator-min-microvolt = <1200000>;
++			regulator-max-microvolt = <1200000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l12a_1p8: ldo12 {
++			regulator-name = "vreg_l12a_1p8";
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <1800000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l13a_3p3: ldo13 {
++			regulator-name = "vreg_l13a_3p3";
++			regulator-min-microvolt = <3304000>;
++			regulator-max-microvolt = <3304000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l14a_1p88: ldo14 {
++			regulator-name = "vreg_l14a_1p88";
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <1880000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l16a_3p3: ldo16 {
++			regulator-name = "vreg_l16a_3p3";
++			regulator-min-microvolt = <3024000>;
++			regulator-max-microvolt = <3304000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l17a_3p0: ldo17 {
++			regulator-name = "vreg_l17a_3p0";
++			regulator-min-microvolt = <2496000>;
++			regulator-max-microvolt = <3008000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l18a_0p9: ldo18 {
++			regulator-name = "vreg_l18a_0p9";
++			regulator-min-microvolt = <800000>;
++			regulator-max-microvolt = <920000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++	};
++
++	/*
++	 * Remaining regulators that are not yet supported:
++	 * OLEDB: 4925000-8100000
++	 * ab: 4600000-6100000
++	 * ibb: 800000-5400000
++	 */
++	pm8150l-rpmh-regulators {
++		compatible = "qcom,pm8150l-rpmh-regulators";
++		qcom,pmic-id = "c";
++
++		vdd-s1-supply = <&vph_pwr>;
++		vdd-s2-supply = <&vph_pwr>;
++		vdd-s3-supply = <&vph_pwr>;
++		vdd-s4-supply = <&vph_pwr>;
++		vdd-s5-supply = <&vph_pwr>;
++		vdd-s6-supply = <&vph_pwr>;
++		vdd-s7-supply = <&vph_pwr>;
++		vdd-s8-supply = <&vph_pwr>;
++		vdd-l1-l8-supply = <&vreg_s4a_1p8>;
++		vdd-l2-l3-supply = <&vreg_s8c_1p35>;
++		vdd-l4-l5-l6-supply = <&vreg_bob>;
++		vdd-l7-l11-supply = <&vreg_bob>;
++		vdd-l9-l10-supply = <&vreg_bob>;
++		vdd-bob-supply = <&vph_pwr>;
++
++		vreg_bob: bob {
++			regulator-name = "vreg_bob";
++			regulator-min-microvolt = <3008000>;
++			regulator-max-microvolt = <3960000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_AUTO>;
++		};
++
++		/*
++		 * S1-S6 are ARCs:
++		 * (S1+S2) - gfx.lvl,
++		 * S3 - mx.lvl,
++		 * (S4+S5) - mmcx.lvl,
++		 * S6 - ebi.lvl
++		 */
++
++		vreg_s7c_0p35: smps7 {
++			regulator-name = "vreg_s7c_0p35";
++			regulator-min-microvolt = <348000>;
++			regulator-max-microvolt = <1000000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_s8c_1p35: smps8 {
++			regulator-name = "vreg_s8c_1p35";
++			regulator-min-microvolt = <1200000>;
++			regulator-max-microvolt = <1400000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l1c_1p8: ldo1 {
++			regulator-name = "vreg_l1c_1p8";
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <1800000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l2c_1p3: ldo2 {
++			regulator-name = "vreg_l2c_1p8";
++			regulator-min-microvolt = <1200000>;
++			regulator-max-microvolt = <1304000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l3c_1p2: ldo3 {
++			regulator-name = "vreg_l3c_1p2";
++			regulator-min-microvolt = <800000>;
++			regulator-max-microvolt = <1200000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l5c_1p8: ldo5 {
++			regulator-name = "vreg_l5c_1p8";
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <2800000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l6c_2p9: ldo6 {
++			regulator-name = "vreg_l6c_2p9";
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <2960000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++			regulator-allow-set-load;
++		};
++
++		vreg_l7c_2p85: ldo7 {
++			regulator-name = "vreg_l7c_2p85";
++			regulator-min-microvolt = <2856000>;
++			regulator-max-microvolt = <3104000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l8c_1p8: ldo8 {
++			regulator-name = "vreg_l8c_1p8";
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <1800000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l9c_2p9: ldo9 {
++			regulator-name = "vreg_l9c_2p9";
++			regulator-min-microvolt = <2704000>;
++			regulator-max-microvolt = <2960000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++			regulator-allow-set-load;
++		};
++
++		vreg_l10c_3p0: ldo10 {
++			regulator-name = "vreg_l10c_303";
++			regulator-min-microvolt = <3000000>;
++			regulator-max-microvolt = <3312000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++
++		vreg_l11c_3p0: ldo11 {
++			regulator-name = "vreg_l11c_3p0";
++			regulator-min-microvolt = <3000000>;
++			regulator-max-microvolt = <3000000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++	};
++};
++
++&cdsp {
++	firmware-name = "qcom/sm8250/xiaomi/alioth/cdsp.mbn";
++	status = "okay";
++};
++
++// SD870 additional cpu frequency.
++// Linux 7.3.10's sm8250.dtsi already uses cpu7_opp21 for the 3.0912 GHz
++// entry, so use cpu7_opp22 for this 3.1872 GHz addition (as Nura does).
++&cpu7_opp_table {
++	cpu7_opp22: opp-3187200000 {
++		opp-hz = /bits/ 64 <3187200000>;
++		opp-peak-kBps = <8368000 51609600>;
++	};
++};
++
++&camcc {
++	status = "okay";
++};
++
++&camss {
++	vdda-phy-supply = <&vreg_l5a_0p88>;
++	vdda-pll-supply = <&vreg_l9a_1p2>;
++
++	status = "okay";
++
++	ports {
++		port@0 {
++			csiphy0_ep: endpoint {
++				clock-lanes = <7>;
++				data-lanes = <0 1>;
++				bus-type = <MEDIA_BUS_TYPE_CSI2_DPHY>;
++				remote-endpoint = <&cam_s5k5e9_ep>;
++			};
++		};
++
++		port@1 {
++			csiphy1_ep: endpoint {
++				clock-lanes = <7>;
++				data-lanes = <0 1 2 3>;
++				bus-type = <MEDIA_BUS_TYPE_CSI2_DPHY>;
++				remote-endpoint = <&cam_imx582_ep>;
++			};
++		};
++
++		port@2 {
++			csiphy2_ep: endpoint {
++				clock-lanes = <7>;
++				data-lanes = <0 1 2 3>;
++				bus-type = <MEDIA_BUS_TYPE_CSI2_DPHY>;
++				remote-endpoint = <&cam_imx355_ep>;
++			};
++		};
++	};
++};
++
++&cci0 {
++	status = "okay";
++};
++
++&cci0_i2c0 {
++	imx582_gt24p128e: eeprom@51 {
++		compatible = "giantec,gt24p128e",
++			     "atmel,24c128";
++		reg = <0x51>;
++		vcc-supply = <&vreg_l5c_1p8>;
++		read-only;
++	};
++
++	imx582_vcm: dw9800@c {
++		compatible = "dongwoon,dw9800";
++		reg = <0x0c>;
++
++		vin-supply = <&vreg_l5c_1p8>;
++		vdd-supply = <&vreg_l7c_2p85>;
++	};
++
++	imx582@10 {
++		compatible = "sony,imx582";
++		reg = <0x10>;
++
++		clocks = <&camcc CAM_CC_MCLK0_CLK>;
++		clock-names = "mclk";
++		clock-frequency = <19200000>;
++		assigned-clocks = <&camcc CAM_CC_MCLK0_CLK>;
++		assigned-clock-rates = <19200000>;
++
++		reset-gpios = <&tlmm 93 GPIO_ACTIVE_HIGH>;
++
++		vio-supply = <&vreg_l5c_1p8>;
++		vana-supply = <&vreg_l7p>;
++		vdig-supply = <&vreg_l2p>;
++		custom-supply = <&vreg_l6p>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&cam_imx582_default>;
++
++		orientation = <1>;
++		rotation = <270>;
++
++		lens-focus = <&imx582_vcm>;
++
++		port {
++			cam_imx582_ep: endpoint {
++				data-lanes = <1 2 3 4>;
++				link-frequencies = /bits/ 64 <720000000>;
++				remote-endpoint = <&csiphy1_ep>;
++			};
++		};
++	};
++};
++
++&cci0_i2c1 {
++	s5k5e9_eeprom: eeprom@52 {
++		compatible = "puya,p24c64f",
++			     "atmel,24c64";
++		reg = <0x52>;
++		vcc-supply = <&vreg_l5c_1p8>;
++		read-only;
++	};
++
++	s5k5e9_vcm: dw9800@c {
++		compatible = "dongwoon,dw9800";
++		reg = <0x0c>;
++
++		vin-supply = <&vreg_l5c_1p8>;
++		vdd-supply = <&vreg_l7c_2p85>;
++	};
++
++	s5k5e9@2d {
++		compatible = "samsung,s5k5e9";
++		reg = <0x2d>;
++
++		vio-supply = <&vreg_l5c_1p8>;
++		vana-supply = <&vreg_l4p>;
++		vdig-supply = <&vreg_l2c_1p3>;
++
++		clocks = <&camcc CAM_CC_MCLK1_CLK>;
++		clock-names = "xvclk";
++		clock-frequency = <19200000>;
++		assigned-clocks = <&camcc CAM_CC_MCLK1_CLK>;
++		assigned-clock-rates = <19200000>;
++
++		reset-gpios = <&tlmm 92 GPIO_ACTIVE_HIGH>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&cam_s5k5e9_default>;
++
++		orientation = <1>;
++		rotation = <270>;
++
++		lens-focus = <&s5k5e9_vcm>;
++
++		port {
++			cam_s5k5e9_ep: endpoint {
++				data-lanes = <1 2>;
++				link-frequencies = /bits/ 64 <480000000>;
++				remote-endpoint = <&csiphy0_ep>;
++			};
++		};
++	};
++};
++
++&cci1 {
++	status = "okay";
++};
++
++&cci1_i2c0 {
++	imx355_eeprom: eeprom@50 {
++		compatible = "giantec,gt24p64e",
++			     "atmel,24c64";
++		reg = <0x50>;
++		vcc-supply = <&vreg_l5c_1p8>;
++		read-only;
++	};
++
++	imx355@1a {
++		compatible = "sony,imx355";
++		reg = <0x1a>;
++
++		clocks = <&camcc CAM_CC_MCLK2_CLK>;
++		clock-names = "mclk";
++		clock-frequency = <19200000>;
++		assigned-clocks = <&camcc CAM_CC_MCLK2_CLK>;
++		assigned-clock-rates = <19200000>;
++
++		reset-gpios = <&tlmm 78 GPIO_ACTIVE_HIGH>;
++
++		vio-supply = <&vreg_l5c_1p8>;
++		vana-supply = <&vreg_l3p>;
++		vdig-supply = <&vreg_l3c_1p2>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&cam_imx355_default>;
++
++		orientation = <1>;
++		rotation = <270>;
++
++		port {
++			cam_imx355_ep: endpoint {
++				data-lanes = <1 2 3 4>;
++				link-frequencies = /bits/ 64 <360000000>;
++				remote-endpoint = <&csiphy2_ep>;
++			};
++		};
++	};
++};
++
++&cci1_i2c1 {
++	/* DPHY S5K3T2 @ 0x10 */
++
++	s5k3t2_eeprom: eeprom@51 {
++		compatible = "puya,p24c64f",
++			     "atmel,24c64";
++		reg = <0x51>;
++		vcc-supply = <&vreg_l5c_1p8>;
++		read-only;
++	};
++};
++
++&gmu {
++	status = "okay";
++};
++
++&gpi_dma0 {
++	status = "okay";
++};
++
++&gpi_dma1 {
++	status = "okay";
++};
++
++&gpi_dma2 {
++	status = "okay";
++};
++
++&gpu {
++	status = "okay";
++
++	zap-shader {
++		memory-region = <&gpu_mem>;
++		firmware-name = "qcom/sm8250/xiaomi/alioth/a650_zap.mbn";
++	};
++};
++
++&mdss {
++	status = "okay";
++};
++
++&mdss_dsi0 {
++	vdda-supply = <&vreg_l9a_1p2>;
++	status = "okay";
++
++	panel: panel@0 {
++		compatible = "xiaomi,alioth-ams667xx01";
++		reg = <0>;
++
++		pinctrl-0 = <&sde_dsi_active &sde_te_active_sleep>;
++		pinctrl-1 = <&sde_dsi_sleep &sde_te_active_sleep>;
++		pinctrl-names = "default", "sleep";
++
++		vddio-supply = <&vreg_l14a_1p88>;
++		vci-supply = <&vreg_l11c_3p0>;
++		reset-gpios = <&tlmm 12 GPIO_ACTIVE_LOW>;
++
++		port {
++			panel_in: endpoint {
++				remote-endpoint = <&mdss_dsi0_out>;
++			};
++		};
++	};
++};
++
++&mdss_dsi0_out {
++	remote-endpoint = <&panel_in>;
++	data-lanes = <0 1 2 3>;
++};
++
++&mdss_dsi0_phy {
++	vdds-supply = <&vreg_l5a_0p88>;
++	status = "okay";
++};
++
++&i2c1 {
++	status = "okay";
++	clock-frequency = <400000>;
++
++	nfc@28 {
++		compatible = "nxp,pn553",
++			     "nxp,nxp-nci-i2c";
++		reg = <0x28>;
++
++		interrupt-parent = <&tlmm>;
++		interrupts = <111 IRQ_TYPE_EDGE_RISING>;
++
++		enable-gpios = <&tlmm 83 GPIO_ACTIVE_HIGH>;
++		firmware-gpios = <&tlmm 110 GPIO_ACTIVE_HIGH>;
++	};
++};
++
++&i2c3 {
++	clock-frequency = <1000000>;
++	status = "okay";
++
++	cs35l41_rcv: speaker-amp@40 {
++		compatible = "cirrus,cs35l41";
++		reg = <0x40>;
++		VA-supply = <&vreg_s4a_1p8>;
++		VP-supply = <&vph_pwr>;
++		interrupt-parent = <&tlmm>;
++		interrupts = <113 IRQ_TYPE_LEVEL_LOW>;
++		reset-gpios = <&tlmm 114 GPIO_ACTIVE_HIGH>;
++		cirrus,boost-type = <0>;
++		cirrus,boost-peak-milliamp = <4000>;
++		cirrus,boost-ind-nanohenry = <1000>;
++		cirrus,boost-cap-microfarad = <15>;
++		cirrus,asp-sdout-hiz = <3>;
++		cirrus,gpio2-src-select = <4>;
++		cirrus,gpio2-output-enable;
++		sound-name-prefix = "RCV";
++		#sound-dai-cells = <1>;
++	};
++
++	cs35l41_lcv: speaker-amp@41 {
++		compatible = "cirrus,cs35l41";
++		reg = <0x41>;
++		VA-supply = <&vreg_s4a_1p8>;
++		VP-supply = <&vph_pwr>;
++		interrupt-parent = <&tlmm>;
++		interrupts = <112 IRQ_TYPE_LEVEL_LOW>;
++		reset-gpios = <&tlmm 114 GPIO_ACTIVE_HIGH>;
++		cirrus,boost-type = <0>;
++		cirrus,boost-peak-milliamp = <4000>;
++		cirrus,boost-ind-nanohenry = <1000>;
++		cirrus,boost-cap-microfarad = <15>;
++		cirrus,asp-sdout-hiz = <3>;
++		cirrus,gpio2-src-select = <4>;
++		cirrus,gpio2-output-enable;
++		sound-name-prefix = "LCV";
++		#sound-dai-cells = <1>;
++	};
++};
++
++&i2c15 {
++	clock-frequency = <100000>;
++	status = "okay";
++
++	typec-mux@42 {
++		compatible = "fcs,fsa4480";
++		reg = <0x42>;
++
++		vcc-supply = <&vreg_bob>;
++
++		mode-switch;
++		orientation-switch;
++
++		port {
++			fsa4480_sbu_mux: endpoint {
++				remote-endpoint = <&pm8150b_typec_sbu_out>;
++			};
++		};
++	};
++};
++
++&i2c16 {
++	status = "okay";
++
++	pm8008: pmic@8 {
++		compatible = "qcom,pm8008";
++		reg = <0x8>;
++
++		interrupts-extended = <&tlmm 84 IRQ_TYPE_EDGE_RISING>;
++		reset-gpios = <&tlmm 77 GPIO_ACTIVE_LOW>;
++
++		vdd-l1-l2-supply = <&vreg_s8c_1p35>;
++		vdd-l3-l4-supply = <&vreg_bob>;
++		vdd-l5-supply = <&vreg_bob>;
++		vdd-l6-supply = <&vreg_bob>;
++		vdd-l7-supply = <&vreg_bob>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&pm8008_int_default>, <&pm8008_reset_n_default>;
++
++		gpio-controller;
++		#gpio-cells = <2>;
++		gpio-ranges = <&pm8008 0 0 2>;
++
++		interrupt-controller;
++		#interrupt-cells = <2>;
++
++		#thermal-sensor-cells = <0>;
++
++		regulators {
++			vreg_l1p: ldo1 {
++				regulator-name = "vreg_l1p";
++				regulator-min-microvolt = <1056000>;
++				regulator-max-microvolt = <1056000>;
++			};
++
++			vreg_l2p: ldo2 {
++				regulator-name = "vreg_l2p";
++				regulator-min-microvolt = <1104000>;
++				regulator-max-microvolt = <1104000>;
++			};
++
++			vreg_l3p: ldo3 {
++				regulator-name = "vreg_l3p";
++				regulator-min-microvolt = <2704000>;
++				regulator-max-microvolt = <2704000>;
++			};
++
++			vreg_l4p: ldo4 {
++				regulator-name = "vreg_l4p";
++				regulator-min-microvolt = <2800000>;
++				regulator-max-microvolt = <2800000>;
++			};
++
++			vreg_l5p: ldo5 {
++				regulator-name = "vreg_l5p";
++				regulator-min-microvolt = <2800000>;
++				regulator-max-microvolt = <2800000>;
++			};
++
++			vreg_l6p: ldo6 {
++				regulator-name = "vreg_l6p";
++				regulator-min-microvolt = <1800000>;
++				regulator-max-microvolt = <1800000>;
++			};
++
++			vreg_l7p: ldo7 {
++				regulator-name = "vreg_l7p";
++				regulator-min-microvolt = <2800000>;
++				regulator-max-microvolt = <2900000>;
++			};
++		};
++	};
++};
++
++&spi2 {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&qup_spi2_data_clk>;
++	clock-frequency = <50000000>;
++
++	irled@0 {
++		compatible = "ir-spi-led";
++		reg = <0x0>;
++
++		spi-max-frequency = <19200000>;
++		power-supply = <&vph_pwr>;
++		duty-cycle = /bits/ 8 <60>;
++		led-active-low;
++	};
++};
++
++&qup_spi4_cs_gpio {
++	drive-strength = <6>;
++	bias-disable;
++};
++
++&qup_spi4_data_clk {
++	drive-strength = <6>;
++	bias-disable;
++};
++
++&spi4 {
++	status = "okay";
++	pinctrl-names = "default";
++	pinctrl-0 = <&qup_spi4_data_clk &qup_spi4_cs_gpio>;
++	cs-gpios = <&tlmm 11 GPIO_ACTIVE_LOW>;
++
++	touchscreen@0 {
++		compatible = "focaltech,ft8756-spi";
++		reg = <0>;
++
++		spi-max-frequency = <6000000>;
++
++		pinctrl-0 = <&ts_active>;
++		pinctrl-names = "default";
++
++		irq-gpio = <&tlmm 39 IRQ_TYPE_EDGE_FALLING>;
++		reset-gpio = <&tlmm 33 GPIO_ACTIVE_HIGH>;
++
++		vio-supply = <&vreg_l10c_3p0>;
++		ibb-supply = <&vreg_l1c_1p8>;
++	};
++};
++
++&pcie0 {
++	status = "okay";
++};
++
++&pcie0_phy {
++	vdda-phy-supply = <&vreg_l5a_0p88>;
++	vdda-pll-supply = <&vreg_l9a_1p2>;
++	status = "okay";
++};
++
++&pcieport0 {
++	wifi@0 {
++		compatible = "pci17cb,1101";
++		reg = <0x10000 0x0 0x0 0x0 0x0>;
++
++		vddrfacmn-supply = <&vreg_pmu_rfa_cmn>;
++		vddaon-supply = <&vreg_pmu_aon_0p59>;
++		vddwlcx-supply = <&vreg_pmu_wlcx_0p8>;
++		vddwlmx-supply = <&vreg_pmu_wlmx_0p85>;
++		vddrfa0p8-supply = <&vreg_pmu_rfa_0p8>;
++		vddrfa1p2-supply = <&vreg_pmu_rfa_1p2>;
++		vddrfa1p7-supply = <&vreg_pmu_rfa_1p7>;
++		vddpcie0p9-supply = <&vreg_pmu_pcie_0p9>;
++		vddpcie1p8-supply = <&vreg_pmu_pcie_1p8>;
++	};
++};
++
++&pm8150_gpios {
++	vol_up_n: vol-up-n-state {
++		pins = "gpio6";
++		function = "normal";
++		power-source = <1>;
++		input-enable;
++		bias-pull-up;
++	};
++};
++
++&pm8150b_vbus {
++	regulator-min-microamp = <500000>;
++	regulator-max-microamp = <3000000>;
++	status = "okay";
++};
++
++&pm8150b_typec {
++	status = "okay";
++
++	vdd-pdphy-supply = <&vreg_l2a_3p1>;
++
++	connector {
++		compatible = "usb-c-connector";
++
++		power-role = "dual";
++		data-role = "dual";
++		try-power-role = "sink";
++		self-powered;
++
++		op-sink-microwatt = <33000000>;
++
++		source-pdos = <PDO_FIXED(5000, 3000,
++					  PDO_FIXED_DUAL_ROLE |
++					  PDO_FIXED_USB_COMM |
++					  PDO_FIXED_DATA_SWAP)>;
++
++		sink-pdos = <PDO_FIXED(5000, 3000,
++					   PDO_FIXED_DUAL_ROLE |
++					   PDO_FIXED_USB_COMM |
++					   PDO_FIXED_DATA_SWAP)
++					   PDO_VAR(5000, 9000, 3500)>;
++
++		ports {
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			port@0 {
++				reg = <0>;
++				pm8150b_hs_in: endpoint {
++					remote-endpoint = <&usb_1_dwc3_hs_out>;
++				};
++			};
++
++			port@1 {
++				reg = <1>;
++
++				pm8150b_typec_sbu_out: endpoint {
++					remote-endpoint = <&fsa4480_sbu_mux>;
++				};
++			};
++		};
++	};
++};
++
++/*
++ * K40S 7.3.10 bring-up port note:
++ * BareDroid's 6.19.6-derived DTS references pm8150b_fg and pm8150b_charger
++ * labels that do not exist in the upstream Linux 7.3.10 pm8150b.dtsi (nor
++ * are their drivers present in this tree). Keep the borrowed battery data
++ * above for later charger/fuel-gauge work, but leave these two consumers out
++ * until the drivers and nodes are ported and reviewed against mainline.
++ * Headless first boot does not depend on fuel-gauge reporting.
++ */
++
++&pm8150l_flash {
++	status = "okay";
++
++	led-0 {
++		function = LED_FUNCTION_FLASH;
++		color = <LED_COLOR_ID_WHITE>;
++		led-sources = <1>;
++		led-max-microamp = <300000>;
++		flash-max-microamp = <1000000>;
++		flash-max-timeout-us = <1280000>;
++	};
++};
++
++&pon_pwrkey {
++	status = "okay";
++};
++
++&pon_resin {
++	linux,code = <KEY_VOLUMEDOWN>;
++	status = "okay";
++};
++
++&qupv3_id_0 {
++	status = "okay";
++};
++
++&qupv3_id_1 {
++	status = "okay";
++};
++
++&qupv3_id_2 {
++	status = "okay";
++};
++
++&q6afedai {
++	dai@56 {
++		reg = <TERTIARY_TDM_RX_0>;
++		qcom,tdm-sync-mode = <0>;
++		qcom,tdm-sync-src = <1>;
++		qcom,tdm-data-out = <0>;
++		qcom,tdm-invert-sync = <1>;
++		qcom,tdm-data-delay = <1>;
++		qcom,tdm-data-align = <0>;
++	};
++};
++
++&q6asmdai {
++	dai@0 {
++		reg = <0>;
++	};
++};
++
++&vamacro {
++	status = "disabled";
++};
++
++&lpass_tlmm {
++	status = "disabled";
++};
++
++&sound {
++	compatible = "qcom,sm8250-sndcard";
++	model = "xiaomi-munch";
++	pinctrl-names = "default";
++	pinctrl-0 = <&tert_tdm_active>;
++
++	mm1-dai-link {
++		link-name = "MultiMedia1";
++
++		cpu {
++			sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA1>;
++		};
++	};
++
++	speaker-dai-link {
++		link-name = "Tertiary TDM Playback";
++
++		cpu {
++			sound-dai = <&q6afedai TERTIARY_TDM_RX_0>;
++		};
++
++		platform {
++			sound-dai = <&q6routing>;
++		};
++
++		codec {
++			sound-dai = <&cs35l41_rcv 0>, <&cs35l41_lcv 0>;
++		};
++	};
++};
++
++&slpi {
++	firmware-name = "qcom/sm8250/xiaomi/alioth/slpi.mbn";
++	status = "okay";
++};
++
++&tlmm {
++	gpio-reserved-ranges = <28 4>, <40 4>;
++
++	tert_tdm_active: tert-tdm-active-state {
++		sck-pins {
++			pins = "gpio133";
++			function = "mi2s2_sck";
++			drive-strength = <8>;
++			bias-disable;
++			output-high;
++		};
++
++		din-pins {
++			pins = "gpio134";
++			function = "mi2s2_data0";
++			drive-strength = <8>;
++			bias-disable;
++		};
++
++		ws-pins {
++			pins = "gpio135";
++			function = "mi2s2_ws";
++			drive-strength = <8>;
++			bias-disable;
++			output-high;
++		};
++
++		dout-pins {
++			pins = "gpio137";
++			function = "mi2s2_data1";
++			drive-strength = <8>;
++			bias-disable;
++		};
++	};
++
++	bt_en_state: bt-default-state {
++		bt-en-pins {
++			pins = "gpio21";
++			function = "gpio";
++			drive-strength = <16>;
++			output-low;
++			bias-pull-up;
++		};
++	};
++
++	wlan_en_state: wlan-default-state {
++		wlan-en-pins {
++			pins = "gpio20";
++			function = "gpio";
++			drive-strength = <16>;
++			output-low;
++			bias-pull-up;
++		};
++	};
++
++	ts_active: ts-active {
++		mux {
++			pins = "gpio33", "gpio39";
++			function = "gpio";
++		};
++
++		config {
++			pins = "gpio33", "gpio39";
++			drive-strength = <8>;
++			bias-pull-up;
++		};
++	};
++
++	sde_dsi_active: sde_dsi_active-state {
++		pins = "gpio12";
++		function = "gpio";
++		drive-strength = <8>;
++		bias-disable;
++		output-high;
++	};
++
++	sde_dsi_sleep: sde-dsi-sleep-state {
++		pins = "gpio12";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-down;
++		output-high;
++	};
++
++	sde_te_active_sleep: sde_te_active-state {
++		pins = "gpio66";
++		function = "mdp_vsync";
++		drive-strength = <2>;
++		bias-pull-down;
++	};
++
++	sw_ctrl: sw-ctrl-state {
++		pins = "gpio124";
++		function = "gpio";
++		bias-pull-down;
++	};
++
++	pm8008_int_default: pm8008-int-default-state {
++		pins = "gpio84";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	pm8008_reset_n_default: pm8008-reset-n-default-state {
++		pins = "gpio77";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++	};
++
++	cam_s5k5e9_default: cam-s5k5e9-default-state {
++		rst-pins {
++			pins = "gpio92";
++			function = "gpio";
++			drive-strength = <2>;
++			bias-disable;
++		};
++
++		mclk1-pins {
++			pins = "gpio95";
++			function = "cam_mclk";
++			drive-strength = <2>;
++			bias-disable;
++		};
++	};
++
++	cam_imx355_default: cam-imx355-default-state {
++		rst-pins {
++			pins = "gpio78";
++			function = "gpio";
++			drive-strength = <2>;
++			bias-disable;
++		};
++
++		mclk2-pins {
++			pins = "gpio96";
++			function = "cam_mclk";
++			drive-strength = <2>;
++			bias-disable;
++		};
++	};
++
++	cam_imx582_default: cam-imx582-default-state {
++		rst-pins {
++			pins = "gpio93";
++			function = "gpio";
++			drive-strength = <2>;
++			bias-disable;
++		};
++
++		mclk0-pins {
++			pins = "gpio94";
++			function = "cam_mclk";
++			drive-strength = <2>;
++			bias-disable;
++		};
++	};
++};
++
++&uart6 {
++	status = "okay";
++
++	bluetooth {
++		compatible = "qcom,qca6390-bt";
++		pinctrl-names = "default";
++		pinctrl-0 = <&sw_ctrl>;
++		swctrl-gpios = <&tlmm 124 GPIO_ACTIVE_HIGH>;
++		vddrfacmn-supply = <&vreg_pmu_rfa_cmn>;
++		vddaon-supply = <&vreg_pmu_aon_0p59>;
++		vddasd-supply = <&vreg_l16a_3p3>;
++		vddbtcmx-supply = <&vreg_pmu_btcmx_0p85>;
++		vddrfa0p8-supply = <&vreg_pmu_rfa_0p8>;
++		vddrfa1p2-supply = <&vreg_pmu_rfa_1p2>;
++		vddrfa1p7-supply = <&vreg_pmu_rfa_1p7>;
++	};
++};
++
++&usb_1 {
++	/* USB 2.0 only */
++	qcom,select-utmi-as-pipe-clk;
++	status = "okay";
++};
++
++&usb_1_dwc3 {
++	dr_mode = "otg";
++	usb-role-switch;
++	maximum-speed = "high-speed";
++	/* Remove USB3 phy */
++	phys = <&usb_1_hsphy>;
++	phy-names = "usb2-phy";
++};
++
++&usb_1_dwc3_hs_out {
++	remote-endpoint = <&pm8150b_hs_in>;
++};
++
++&usb_1_hsphy {
++	vdda-pll-supply = <&vreg_l5a_0p88>;
++	vdda18-supply = <&vreg_l12a_1p8>;
++	vdda33-supply = <&vreg_l2a_3p1>;
++	status = "okay";
++};
++
++&ufs_mem_hc {
++	vcc-supply = <&vreg_l17a_3p0>;
++	vcc-max-microamp = <800000>;
++	vccq-supply = <&vreg_l6a_1p2>;
++	vccq-max-microamp = <800000>;
++	vccq2-supply = <&vreg_s4a_1p8>;
++	vccq2-max-microamp = <800000>;
++	status = "okay";
++};
++
++&ufs_mem_phy {
++	vdda-phy-supply = <&vreg_l5a_0p88>;
++	vdda-pll-supply = <&vreg_l9a_1p2>;
++	status = "okay";
++};
++
++&venus {
++	firmware-name = "qcom/sm8250/xiaomi/alioth/venus.mbn";
++	status = "okay";
++};
+-- 
+2.56.0.windows.1
+
+
+From eb3bf334116158596b1cf169f4091b06c5b2a630 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Mon, 21 Dec 2026 14:39:51 +0800
+Subject: [PATCH 02/13] arm64: dts: qcom: munch: add L11R panel and USB host
+ bring-up
+
+Port the munch-specific L11R command-mode DSC panel driver, use stock-munch firmware paths, fix the panel vddio voltage to 1880 mV from the stock DTBO, and wire the USB Type-C peripheral/host role without the absent FSA4480 mux. Disable fbcon cursor blinking by default on this command-mode panel to avoid whole-display luminance flicker on cursor-driven commits.
+---
+ .../boot/dts/qcom/sm8250-xiaomi-munch.dts     |  48 ++--
+ drivers/gpu/drm/panel/Kconfig                 |   8 +
+ drivers/gpu/drm/panel/Makefile                |   2 +
+ drivers/gpu/drm/panel/munch-l11r-120.h        |  67 +++++
+ drivers/gpu/drm/panel/munch-l11r-init.h       |  67 +++++
+ .../gpu/drm/panel/panel-xiaomi-munch-l11r.c   | 262 ++++++++++++++++++
+ drivers/video/fbdev/core/fbcon.c              |   9 +-
+ 7 files changed, 434 insertions(+), 29 deletions(-)
+ create mode 100644 drivers/gpu/drm/panel/munch-l11r-120.h
+ create mode 100644 drivers/gpu/drm/panel/munch-l11r-init.h
+ create mode 100644 drivers/gpu/drm/panel/panel-xiaomi-munch-l11r.c
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts b/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
+index bb25cae7467edcd900bd368792471ee5d3cfdb7b..2a729dbd6257aa97b945f62ceb4c38ef6ea12bbf 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
+@@ -179,7 +179,7 @@ cdsp_secure_heap: cdsp-secure-heap@8e100000 {
+ };
+ 
+ &adsp {
+-	firmware-name = "qcom/sm8250/xiaomi/alioth/adsp.mbn";
++	firmware-name = "qcom/sm8250/xiaomi/munch/adsp.mbn";
+ 	status = "okay";
+ };
+ 
+@@ -281,7 +281,11 @@ vreg_l13a_3p3: ldo13 {
+ 
+ 		vreg_l14a_1p88: ldo14 {
+ 			regulator-name = "vreg_l14a_1p88";
+-			regulator-min-microvolt = <1800000>;
++			/* Stock munch overlay16 (model xiaomi munch, board-id 50)
++			 * L11R supply vddio is exactly 1880000 uV.  A range starting
++			 * at 1800000 left RPMH at 1.80 V and caused panel flicker.
++			 */
++			regulator-min-microvolt = <1880000>;
+ 			regulator-max-microvolt = <1880000>;
+ 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+ 		};
+@@ -437,7 +441,7 @@ vreg_l11c_3p0: ldo11 {
+ };
+ 
+ &cdsp {
+-	firmware-name = "qcom/sm8250/xiaomi/alioth/cdsp.mbn";
++	firmware-name = "qcom/sm8250/xiaomi/munch/cdsp.mbn";
+ 	status = "okay";
+ };
+ 
+@@ -675,7 +679,7 @@ &gpu {
+ 
+ 	zap-shader {
+ 		memory-region = <&gpu_mem>;
+-		firmware-name = "qcom/sm8250/xiaomi/alioth/a650_zap.mbn";
++		firmware-name = "qcom/sm8250/xiaomi/munch/a650_zap.mbn";
+ 	};
+ };
+ 
+@@ -688,7 +692,7 @@ &mdss_dsi0 {
+ 	status = "okay";
+ 
+ 	panel: panel@0 {
+-		compatible = "xiaomi,alioth-ams667xx01";
++		compatible = "xiaomi,munch-l11r-38080a";
+ 		reg = <0>;
+ 
+ 		pinctrl-0 = <&sde_dsi_active &sde_te_active_sleep>;
+@@ -784,17 +788,12 @@ &i2c15 {
+ 	typec-mux@42 {
+ 		compatible = "fcs,fsa4480";
+ 		reg = <0x42>;
++		/* Not present on this munch unit: I2C probe returns -ENODEV.
++		 * USB2 OTG works through PM8150B TCPM without this SBU mux. */
++		status = "disabled";
+ 
+ 		vcc-supply = <&vreg_bob>;
+ 
+-		mode-switch;
+-		orientation-switch;
+-
+-		port {
+-			fsa4480_sbu_mux: endpoint {
+-				remote-endpoint = <&pm8150b_typec_sbu_out>;
+-			};
+-		};
+ 	};
+ };
+ 
+@@ -961,7 +960,7 @@ vol_up_n: vol-up-n-state {
+ 
+ &pm8150b_vbus {
+ 	regulator-min-microamp = <500000>;
+-	regulator-max-microamp = <3000000>;
++	regulator-max-microamp = <500000>;
+ 	status = "okay";
+ };
+ 
+@@ -977,19 +976,19 @@ connector {
+ 		data-role = "dual";
+ 		try-power-role = "sink";
+ 		self-powered;
++		vbus-supply = <&pm8150b_vbus>;
+ 
+-		op-sink-microwatt = <33000000>;
++		op-sink-microwatt = <2500000>;
+ 
+-		source-pdos = <PDO_FIXED(5000, 3000,
++		source-pdos = <PDO_FIXED(5000, 500,
+ 					  PDO_FIXED_DUAL_ROLE |
+ 					  PDO_FIXED_USB_COMM |
+ 					  PDO_FIXED_DATA_SWAP)>;
+ 
+-		sink-pdos = <PDO_FIXED(5000, 3000,
++		sink-pdos = <PDO_FIXED(5000, 500,
+ 					   PDO_FIXED_DUAL_ROLE |
+ 					   PDO_FIXED_USB_COMM |
+-					   PDO_FIXED_DATA_SWAP)
+-					   PDO_VAR(5000, 9000, 3500)>;
++					   PDO_FIXED_DATA_SWAP)>;
+ 
+ 		ports {
+ 			#address-cells = <1>;
+@@ -1002,13 +1001,6 @@ pm8150b_hs_in: endpoint {
+ 				};
+ 			};
+ 
+-			port@1 {
+-				reg = <1>;
+-
+-				pm8150b_typec_sbu_out: endpoint {
+-					remote-endpoint = <&fsa4480_sbu_mux>;
+-				};
+-			};
+ 		};
+ 	};
+ };
+@@ -1115,7 +1107,7 @@ codec {
+ };
+ 
+ &slpi {
+-	firmware-name = "qcom/sm8250/xiaomi/alioth/slpi.mbn";
++	firmware-name = "qcom/sm8250/xiaomi/munch/slpi.mbn";
+ 	status = "okay";
+ };
+ 
+@@ -1340,6 +1332,6 @@ &ufs_mem_phy {
+ };
+ 
+ &venus {
+-	firmware-name = "qcom/sm8250/xiaomi/alioth/venus.mbn";
++	firmware-name = "qcom/sm8250/xiaomi/munch/venus.mbn";
+ 	status = "okay";
+ };
+diff --git a/drivers/gpu/drm/panel/Kconfig b/drivers/gpu/drm/panel/Kconfig
+index 67fc671341003f6f48bedd136b6ed2c459f346fb..c86c66695d6c4765893fa95aa3b76dcaf9661256 100644
+--- a/drivers/gpu/drm/panel/Kconfig
++++ b/drivers/gpu/drm/panel/Kconfig
+@@ -1417,4 +1417,12 @@ config DRM_PANEL_XINPENG_XPP055C272
+ 	  Say Y here if you want to enable support for the Xinpeng
+ 	  XPP055C272 controller for 720x1280 LCD panels with MIPI/RGB/SPI
+ 	  system interfaces.
++
++config DRM_PANEL_XIAOMI_MUNCH_L11R
++	tristate "POCO F4 L11R 38:08:0a DSC panel (experimental)"
++	depends on OF && DRM_MIPI_DSI && BACKLIGHT_CLASS_DEVICE
++	select DRM_DISPLAY_DSC_HELPER
++	help
++	  Experimental single-mode 60 Hz driver based on stock munch commands.
++
+ endmenu
+diff --git a/drivers/gpu/drm/panel/Makefile b/drivers/gpu/drm/panel/Makefile
+index 3b523cf37833067c3b0b02ffd90694c3558f0741..027cd3d108c7287b6be9eb9eaf9042d6222f0c7b 100644
+--- a/drivers/gpu/drm/panel/Makefile
++++ b/drivers/gpu/drm/panel/Makefile
+@@ -137,3 +137,5 @@ obj-$(CONFIG_DRM_PANEL_VISIONOX_VTDR6130) += panel-visionox-vtdr6130.o
+ obj-$(CONFIG_DRM_PANEL_VISIONOX_R66451) += panel-visionox-r66451.o
+ obj-$(CONFIG_DRM_PANEL_WIDECHIPS_WS2401) += panel-widechips-ws2401.o
+ obj-$(CONFIG_DRM_PANEL_XINPENG_XPP055C272) += panel-xinpeng-xpp055c272.o
++
++obj-$(CONFIG_DRM_PANEL_XIAOMI_MUNCH_L11R) += panel-xiaomi-munch-l11r.o
+diff --git a/drivers/gpu/drm/panel/munch-l11r-120.h b/drivers/gpu/drm/panel/munch-l11r-120.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..0e9abb8b819f06f55798d3f7356d5ee0cd025cae
+--- /dev/null
++++ b/drivers/gpu/drm/panel/munch-l11r-120.h
+@@ -0,0 +1,67 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* Generated from user-supplied stock DT; do not edit packet bytes.
++ * DT SHA256: 2905cbf3325290d68f6cf14d835095158eaa1e54b67f82d97ec45c418c2e06ef
++ * Android selection: qcom,mdss_dsi_l11r_38_08_0a_dsc_cmd
++ */
++static const struct l11r_cmd l11r_on_120[] = {
++ { 0x05, 0, 0, 10, 2, { 0x11, 0x00 } },
++ { 0x39, 0, 0, 0, 2, { 0x35, 0x00 } },
++ { 0x39, 0, 0, 0, 2, { 0x9d, 0x01 } },
++ { 0x39, 0, 0, 0, 129, { 0x9e, 0x11, 0x00, 0x00, 0x89, 0x30, 0x80, 0x09, 0x60, 0x04, 0x38, 0x00, 0x08, 0x02, 0x1c, 0x02, 0x1c, 0x02, 0x00, 0x02, 0x0e, 0x00, 0x20, 0x00, 0xbb, 0x00, 0x07, 0x00, 0x0c, 0x0d, 0xb7, 0x0c, 0xb7, 0x18, 0x00, 0x10, 0xf0, 0x03, 0x0c, 0x20, 0x00, 0x06, 0x0b, 0x0b, 0x33, 0x0e, 0x1c, 0x2a, 0x38, 0x46, 0x54, 0x62, 0x69, 0x70, 0x77, 0x79, 0x7b, 0x7d, 0x7e, 0x01, 0x02, 0x01, 0x00, 0x09, 0x40, 0x09, 0xbe, 0x19, 0xfc, 0x19, 0xfa, 0x19, 0xf8, 0x1a, 0x38, 0x1a, 0x78, 0x1a, 0xb6, 0x2a, 0xf6, 0x2b, 0x34, 0x2b, 0x74, 0x3b, 0x74, 0x6b, 0xf4, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 } },
++ { 0x39, 0, 0, 0, 5, { 0x2a, 0x00, 0x00, 0x04, 0x37 } },
++ { 0x39, 0, 0, 0, 5, { 0x2b, 0x00, 0x00, 0x09, 0x5f } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0x5a, 0x5a } },
++ { 0x39, 0, 0, 0, 2, { 0xb0, 0x01 } },
++ { 0x39, 0, 0, 0, 2, { 0xb7, 0x4f } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0xa5, 0xa5 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0x5a, 0x5a } },
++ { 0x39, 0, 0, 0, 2, { 0xb0, 0x02 } },
++ { 0x39, 0, 0, 0, 5, { 0xec, 0x00, 0xc0, 0xc3, 0x43 } },
++ { 0x39, 0, 0, 0, 2, { 0xb0, 0x0d } },
++ { 0x39, 0, 0, 0, 2, { 0xec, 0x19 } },
++ { 0x39, 0, 0, 0, 2, { 0xb0, 0x06 } },
++ { 0x39, 0, 0, 0, 2, { 0xe4, 0xd0 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0xa5, 0xa5 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0x5a, 0x5a } },
++ { 0x39, 0, 0, 0, 2, { 0xb0, 0x36 } },
++ { 0x39, 0, 0, 0, 2, { 0xd3, 0x0f } },
++ { 0x39, 0, 0, 0, 2, { 0xf7, 0x03 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0xa5, 0xa5 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0x5a, 0x5a } },
++ { 0x39, 0, 0, 0, 3, { 0xfc, 0x5a, 0x5a } },
++ { 0x39, 0, 0, 0, 2, { 0xb0, 0x01 } },
++ { 0x39, 0, 0, 0, 4, { 0xe4, 0xa6, 0x75, 0xa3 } },
++ { 0x39, 0, 0, 0, 15, { 0xe9, 0x11, 0x75, 0xa6, 0x75, 0xa3, 0x8d, 0x06, 0x20, 0x8c, 0xa2, 0x4e, 0x00, 0x32, 0x32 } },
++ { 0x39, 0, 0, 0, 3, { 0xfc, 0xa5, 0xa5 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0xa5, 0xa5 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0x5a, 0x5a } },
++ { 0x39, 0, 0, 0, 4, { 0xdf, 0x83, 0x00, 0x10 } },
++ { 0x39, 0, 0, 0, 2, { 0xb0, 0x01 } },
++ { 0x39, 0, 0, 0, 2, { 0xe6, 0x01 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0xa5, 0xa5 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0x5a, 0x5a } },
++ { 0x39, 0, 0, 0, 2, { 0xb0, 0x08 } },
++ { 0x39, 0, 0, 0, 2, { 0xd4, 0x05 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0xa5, 0xa5 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0x5a, 0x5a } },
++ { 0x39, 0, 0, 0, 3, { 0xfc, 0x5a, 0x5a } },
++ { 0x39, 0, 0, 0, 2, { 0xb0, 0x16 } },
++ { 0x39, 0, 0, 0, 2, { 0xd1, 0x2e } },
++ { 0x39, 0, 0, 0, 3, { 0xfc, 0xa5, 0xa5 } },
++ { 0x39, 0, 0, 90, 3, { 0xf0, 0xa5, 0xa5 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0x5a, 0x5a } },
++ { 0x39, 0, 0, 0, 2, { 0xb0, 0x06 } },
++ { 0x39, 0, 0, 0, 2, { 0xb7, 0x10 } },
++ { 0x39, 0, 0, 0, 2, { 0xb0, 0x05 } },
++ { 0x39, 0, 0, 0, 2, { 0xb7, 0x93 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0xa5, 0xa5 } },
++ { 0x39, 0, 0, 0, 2, { 0x53, 0x20 } },
++ { 0x39, 0, 0, 0, 3, { 0x51, 0x00, 0x00 } },
++ { 0x05, 0, 0, 0, 2, { 0x29, 0x00 } },
++ { 0x39, 0, 0, 0, 2, { 0x60, 0x10 } },
++};
++static const struct l11r_cmd l11r_off_120[] = {
++ { 0x05, 0, 0, 20, 2, { 0x28, 0x00 } },
++ { 0x39, 0, 0, 0, 2, { 0x53, 0x20 } },
++ { 0x05, 0, 0, 120, 2, { 0x10, 0x00 } },
++};
+diff --git a/drivers/gpu/drm/panel/munch-l11r-init.h b/drivers/gpu/drm/panel/munch-l11r-init.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..2515ea4ed083d4b38099bcf6c46bb2585f120e60
+--- /dev/null
++++ b/drivers/gpu/drm/panel/munch-l11r-init.h
+@@ -0,0 +1,67 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* Generated from user-supplied stock DT; do not edit packet bytes.
++ * DT SHA256: 2905cbf3325290d68f6cf14d835095158eaa1e54b67f82d97ec45c418c2e06ef
++ * Android selection: qcom,mdss_dsi_l11r_38_08_0a_dsc_cmd
++ */
++static const struct l11r_cmd l11r_on[] = {
++ { 0x05, 0, 0, 10, 2, { 0x11, 0x00 } },
++ { 0x39, 0, 0, 0, 2, { 0x35, 0x00 } },
++ { 0x39, 0, 0, 0, 2, { 0x9d, 0x01 } },
++ { 0x39, 0, 0, 0, 129, { 0x9e, 0x11, 0x00, 0x00, 0x89, 0x30, 0x80, 0x09, 0x60, 0x04, 0x38, 0x00, 0x08, 0x02, 0x1c, 0x02, 0x1c, 0x02, 0x00, 0x02, 0x0e, 0x00, 0x20, 0x00, 0xbb, 0x00, 0x07, 0x00, 0x0c, 0x0d, 0xb7, 0x0c, 0xb7, 0x18, 0x00, 0x10, 0xf0, 0x03, 0x0c, 0x20, 0x00, 0x06, 0x0b, 0x0b, 0x33, 0x0e, 0x1c, 0x2a, 0x38, 0x46, 0x54, 0x62, 0x69, 0x70, 0x77, 0x79, 0x7b, 0x7d, 0x7e, 0x01, 0x02, 0x01, 0x00, 0x09, 0x40, 0x09, 0xbe, 0x19, 0xfc, 0x19, 0xfa, 0x19, 0xf8, 0x1a, 0x38, 0x1a, 0x78, 0x1a, 0xb6, 0x2a, 0xf6, 0x2b, 0x34, 0x2b, 0x74, 0x3b, 0x74, 0x6b, 0xf4, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 } },
++ { 0x39, 0, 0, 0, 5, { 0x2a, 0x00, 0x00, 0x04, 0x37 } },
++ { 0x39, 0, 0, 0, 5, { 0x2b, 0x00, 0x00, 0x09, 0x5f } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0x5a, 0x5a } },
++ { 0x39, 0, 0, 0, 2, { 0xb0, 0x01 } },
++ { 0x39, 0, 0, 0, 2, { 0xb7, 0x4f } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0xa5, 0xa5 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0x5a, 0x5a } },
++ { 0x39, 0, 0, 0, 2, { 0xb0, 0x02 } },
++ { 0x39, 0, 0, 0, 5, { 0xec, 0x00, 0xc0, 0xc3, 0x43 } },
++ { 0x39, 0, 0, 0, 2, { 0xb0, 0x0d } },
++ { 0x39, 0, 0, 0, 2, { 0xec, 0x19 } },
++ { 0x39, 0, 0, 0, 2, { 0xb0, 0x06 } },
++ { 0x39, 0, 0, 0, 2, { 0xe4, 0xd0 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0xa5, 0xa5 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0x5a, 0x5a } },
++ { 0x39, 0, 0, 0, 2, { 0xb0, 0x36 } },
++ { 0x39, 0, 0, 0, 2, { 0xd3, 0x0f } },
++ { 0x39, 0, 0, 0, 2, { 0xf7, 0x03 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0xa5, 0xa5 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0x5a, 0x5a } },
++ { 0x39, 0, 0, 0, 3, { 0xfc, 0x5a, 0x5a } },
++ { 0x39, 0, 0, 0, 2, { 0xb0, 0x01 } },
++ { 0x39, 0, 0, 0, 4, { 0xe4, 0xa6, 0x75, 0xa3 } },
++ { 0x39, 0, 0, 0, 15, { 0xe9, 0x11, 0x75, 0xa6, 0x75, 0xa3, 0x8d, 0x06, 0x20, 0x8c, 0xa2, 0x4e, 0x00, 0x32, 0x32 } },
++ { 0x39, 0, 0, 0, 3, { 0xfc, 0xa5, 0xa5 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0xa5, 0xa5 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0x5a, 0x5a } },
++ { 0x39, 0, 0, 0, 4, { 0xdf, 0x83, 0x00, 0x10 } },
++ { 0x39, 0, 0, 0, 2, { 0xb0, 0x01 } },
++ { 0x39, 0, 0, 0, 2, { 0xe6, 0x01 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0xa5, 0xa5 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0x5a, 0x5a } },
++ { 0x39, 0, 0, 0, 2, { 0xb0, 0x08 } },
++ { 0x39, 0, 0, 0, 2, { 0xd4, 0x05 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0xa5, 0xa5 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0x5a, 0x5a } },
++ { 0x39, 0, 0, 0, 3, { 0xfc, 0x5a, 0x5a } },
++ { 0x39, 0, 0, 0, 2, { 0xb0, 0x16 } },
++ { 0x39, 0, 0, 0, 2, { 0xd1, 0x2e } },
++ { 0x39, 0, 0, 0, 3, { 0xfc, 0xa5, 0xa5 } },
++ { 0x39, 0, 0, 90, 3, { 0xf0, 0xa5, 0xa5 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0x5a, 0x5a } },
++ { 0x39, 0, 0, 0, 2, { 0xb0, 0x06 } },
++ { 0x39, 0, 0, 0, 2, { 0xb7, 0x10 } },
++ { 0x39, 0, 0, 0, 2, { 0xb0, 0x05 } },
++ { 0x39, 0, 0, 0, 2, { 0xb7, 0x93 } },
++ { 0x39, 0, 0, 0, 3, { 0xf0, 0xa5, 0xa5 } },
++ { 0x39, 0, 0, 0, 2, { 0x53, 0x20 } },
++ { 0x39, 0, 0, 0, 3, { 0x51, 0x00, 0x00 } },
++ { 0x05, 0, 0, 0, 2, { 0x29, 0x00 } },
++ { 0x39, 0, 0, 0, 2, { 0x60, 0x00 } },
++};
++static const struct l11r_cmd l11r_off[] = {
++ { 0x05, 0, 0, 20, 2, { 0x28, 0x00 } },
++ { 0x39, 0, 0, 0, 2, { 0x53, 0x20 } },
++ { 0x05, 0, 0, 120, 2, { 0x10, 0x00 } },
++};
+diff --git a/drivers/gpu/drm/panel/panel-xiaomi-munch-l11r.c b/drivers/gpu/drm/panel/panel-xiaomi-munch-l11r.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..1dc6f13993f9a5f88cee0bb684aec6608a6b8842
+--- /dev/null
++++ b/drivers/gpu/drm/panel/panel-xiaomi-munch-l11r.c
+@@ -0,0 +1,262 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* POCO F4 L11R 38:08:0a: stock 60/120 Hz commands, fixed rate selected at probe.
++ * Provenance and remaining hardware assumptions: docs/pmos-display.md.
++ */
++#include <linux/backlight.h>
++#include <linux/delay.h>
++#include <linux/gpio/consumer.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/property.h>
++#include <linux/regulator/consumer.h>
++#include <drm/display/drm_dsc.h>
++#include <drm/drm_connector.h>
++#include <drm/drm_mipi_dsi.h>
++#include <drm/drm_modes.h>
++#include <drm/drm_panel.h>
++
++struct l11r_cmd {
++ u8 type, channel, ack, delay_ms;
++ u16 length;
++ u8 payload[129];
++};
++#include "munch-l11r-init.h"
++#include "munch-l11r-120.h"
++
++struct l11r {
++ struct drm_panel panel;
++ struct mipi_dsi_device *dsi;
++ struct regulator *vddio, *vci;
++ struct gpio_desc *reset;
++ struct drm_dsc_config dsc;
++ unsigned int refresh_rate;
++ bool prepared;
++};
++
++static struct l11r *to_l11r(struct drm_panel *p)
++{
++ return container_of(p, struct l11r, panel);
++}
++
++/* Keep stock packet types: vendor register writes are explicitly long DCS
++ * packets, including those whose payload would fit a short packet. The host
++ * is powered first via prepare_prev_first. No read or ACK is invented here.
++ */
++static int l11r_send(struct l11r *ctx, const struct l11r_cmd *cmds, size_t count)
++{
++ size_t i;
++ for (i = 0; i < count; i++) {
++  const struct l11r_cmd *cmd = &cmds[i];
++  struct mipi_dsi_msg msg = {
++   .channel = cmd->channel, .type = cmd->type,
++   .flags = MIPI_DSI_MSG_USE_LPM | (cmd->ack ? MIPI_DSI_MSG_REQ_ACK : 0),
++   .tx_len = cmd->length, .tx_buf = cmd->payload,
++  };
++  ssize_t ret = ctx->dsi->host->ops->transfer(ctx->dsi->host, &msg);
++  if (ret < 0) {
++   dev_err(&ctx->dsi->dev, "L11R packet %zu (type 0x%02x) failed: %zd\n", i, cmd->type, ret);
++   return ret;
++  }
++  if (cmd->delay_ms)
++   msleep(cmd->delay_ms);
++ }
++ return 0;
++}
++
++static int l11r_prepare(struct drm_panel *panel)
++{
++ struct l11r *ctx = to_l11r(panel);
++ int ret;
++ if (ctx->prepared)
++  return 0;
++ ret = regulator_enable(ctx->vddio);
++ if (ret)
++  return ret;
++ ret = regulator_enable(ctx->vci);
++ if (ret)
++  goto disable_io;
++ /* Stock physical reset: low 12 ms, high 10 ms. GPIO is active-low. */
++ gpiod_set_value_cansleep(ctx->reset, 1);
++ msleep(12);
++ gpiod_set_value_cansleep(ctx->reset, 0);
++ msleep(10);
++ if (ctx->refresh_rate == 120)
++  ret = l11r_send(ctx, l11r_on_120, ARRAY_SIZE(l11r_on_120));
++ else
++  ret = l11r_send(ctx, l11r_on, ARRAY_SIZE(l11r_on));
++ if (ret)
++  goto disable_vci;
++ ctx->prepared = true;
++ dev_info(&ctx->dsi->dev, "L11R stock %u Hz sequence sent\n", ctx->refresh_rate);
++ return 0;
++disable_vci:
++ gpiod_set_value_cansleep(ctx->reset, 1);
++ regulator_disable(ctx->vci);
++disable_io:
++ regulator_disable(ctx->vddio);
++ return ret;
++}
++
++static int l11r_disable(struct drm_panel *panel)
++{
++ struct l11r *ctx = to_l11r(panel);
++ if (!ctx->prepared)
++  return 0;
++ if (ctx->refresh_rate == 120)
++  return l11r_send(ctx, l11r_off_120, ARRAY_SIZE(l11r_off_120));
++ return l11r_send(ctx, l11r_off, ARRAY_SIZE(l11r_off));
++}
++
++static int l11r_unprepare(struct drm_panel *panel)
++{
++ struct l11r *ctx = to_l11r(panel);
++ int ret, ret_io;
++ if (!ctx->prepared)
++  return 0;
++ gpiod_set_value_cansleep(ctx->reset, 1);
++ msleep(10);
++ ret = regulator_disable(ctx->vci);
++ ret_io = regulator_disable(ctx->vddio);
++ ctx->prepared = false;
++ return ret ? ret : ret_io;
++}
++
++static const struct drm_display_mode l11r_modes[] = { {
++ .clock = (1080 + 16 + 8 + 8) * (2400 + 600 + 32 + 560) * 60 / 1000,
++ .hdisplay = 1080, .hsync_start = 1080 + 16,
++ .hsync_end = 1080 + 16 + 8, .htotal = 1080 + 16 + 8 + 8,
++ .vdisplay = 2400, .vsync_start = 2400 + 600,
++ .vsync_end = 2400 + 600 + 32, .vtotal = 2400 + 600 + 32 + 560,
++ .type = DRM_MODE_TYPE_DRIVER | DRM_MODE_TYPE_PREFERRED,
++}, {
++ .clock = (1080 + 16 + 8 + 8) * (2400 + 4 + 4 + 8) * 120 / 1000,
++ .hdisplay = 1080, .hsync_start = 1080 + 16,
++ .hsync_end = 1080 + 16 + 8, .htotal = 1080 + 16 + 8 + 8,
++ .vdisplay = 2400, .vsync_start = 2400 + 4,
++ .vsync_end = 2400 + 4 + 4, .vtotal = 2400 + 4 + 4 + 8,
++ .type = DRM_MODE_TYPE_DRIVER | DRM_MODE_TYPE_PREFERRED,
++} };
++
++static int l11r_get_modes(struct drm_panel *panel, struct drm_connector *connector)
++{
++ struct l11r *ctx = to_l11r(panel);
++ struct drm_display_mode *mode = drm_mode_duplicate(connector->dev,
++                       &l11r_modes[ctx->refresh_rate == 120]);
++ if (!mode)
++  return -ENOMEM;
++ drm_mode_set_name(mode);
++ drm_mode_probed_add(connector, mode);
++ /* Stock physical dimensions are 695 x 1546 units of 0.1 mm. */
++ connector->display_info.width_mm = 70;
++ connector->display_info.height_mm = 155;
++ connector->display_info.bpc = 8;
++ return 1;
++}
++
++static const struct drm_panel_funcs l11r_funcs = {
++ .prepare = l11r_prepare, .disable = l11r_disable,
++ .unprepare = l11r_unprepare, .get_modes = l11r_get_modes,
++};
++
++static int l11r_backlight_update(struct backlight_device *bl)
++{
++ struct l11r *ctx = bl_get_data(bl);
++ if (!ctx->prepared)
++  return 0;
++ {
++  unsigned long flags = ctx->dsi->mode_flags;
++  int ret;
++  ctx->dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
++  ret = mipi_dsi_dcs_set_display_brightness_large(ctx->dsi, backlight_get_brightness(bl));
++  ctx->dsi->mode_flags = flags;
++  return ret;
++ }
++}
++
++static const struct backlight_ops l11r_backlight_ops = {
++ .update_status = l11r_backlight_update,
++};
++
++static int l11r_probe(struct mipi_dsi_device *dsi)
++{
++ struct device *dev = &dsi->dev;
++ const struct backlight_properties props = {
++  .type = BACKLIGHT_RAW, .brightness = 536, .max_brightness = 2047,
++ };
++ struct l11r *ctx;
++ int ret;
++ if (!dsi->host->ops->transfer)
++  return -EOPNOTSUPP;
++ ctx = devm_drm_panel_alloc(dev, struct l11r, panel,
++                            &l11r_funcs, DRM_MODE_CONNECTOR_DSI);
++ if (IS_ERR(ctx))
++  return PTR_ERR(ctx);
++ ctx->dsi = dsi;
++ ctx->refresh_rate = 60;
++ if (device_property_present(dev, "xiaomi,refresh-rate")) {
++  ret = device_property_read_u32(dev, "xiaomi,refresh-rate", &ctx->refresh_rate);
++  if (ret)
++   return dev_err_probe(dev, ret, "refresh rate\n");
++ }
++ if (ctx->refresh_rate != 60 && ctx->refresh_rate != 120)
++  return dev_err_probe(dev, -EINVAL, "unsupported refresh rate\n");
++ ctx->vddio = devm_regulator_get(dev, "vddio");
++ if (IS_ERR(ctx->vddio))
++  return dev_err_probe(dev, PTR_ERR(ctx->vddio), "vddio supply\n");
++ ctx->vci = devm_regulator_get(dev, "vci");
++ if (IS_ERR(ctx->vci))
++  return dev_err_probe(dev, PTR_ERR(ctx->vci), "vci supply\n");
++ ctx->reset = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
++ if (IS_ERR(ctx->reset))
++  return dev_err_probe(dev, PTR_ERR(ctx->reset), "reset GPIO\n");
++ ctx->dsc = (struct drm_dsc_config) {
++  .dsc_version_major = 1, .dsc_version_minor = 1,
++  .slice_width = 540, .slice_height = 8, .slice_count = 2,
++  .bits_per_component = 8, .bits_per_pixel = 8 << 4,
++  .block_pred_enable = true,
++ };
++ dsi->lanes = 4;
++ dsi->format = MIPI_DSI_FMT_RGB888;
++ dsi->mode_flags = MIPI_DSI_MODE_LPM | MIPI_DSI_CLOCK_NON_CONTINUOUS;
++ dsi->dsc = &ctx->dsc;
++ mipi_dsi_set_drvdata(dsi, ctx);
++ ctx->panel.prepare_prev_first = true;
++ ctx->panel.backlight = devm_backlight_device_register(dev, "munch-l11r", dev,
++                 ctx, &l11r_backlight_ops, &props);
++ if (IS_ERR(ctx->panel.backlight))
++  return dev_err_probe(dev, PTR_ERR(ctx->panel.backlight), "backlight\n");
++ drm_panel_add(&ctx->panel);
++ ret = mipi_dsi_attach(dsi);
++ if (ret) {
++  drm_panel_remove(&ctx->panel);
++  return dev_err_probe(dev, ret, "DSI attach\n");
++ }
++ dev_info(dev, "L11R 38:08:0a attached (1080x2400, %u Hz, DSC)\n", ctx->refresh_rate);
++ return 0;
++}
++
++static void l11r_remove(struct mipi_dsi_device *dsi)
++{
++ struct l11r *ctx = mipi_dsi_get_drvdata(dsi);
++ mipi_dsi_detach(dsi);
++ drm_panel_remove(&ctx->panel);
++}
++
++static void l11r_shutdown(struct mipi_dsi_device *dsi)
++{
++ struct l11r *ctx = mipi_dsi_get_drvdata(dsi);
++ drm_panel_disable(&ctx->panel);
++ drm_panel_unprepare(&ctx->panel);
++}
++
++static const struct of_device_id l11r_match[] = {
++ { .compatible = "xiaomi,munch-l11r-38080a" }, { }
++};
++MODULE_DEVICE_TABLE(of, l11r_match);
++static struct mipi_dsi_driver l11r_driver = {
++ .probe = l11r_probe, .remove = l11r_remove, .shutdown = l11r_shutdown,
++ .driver = { .name = "panel-xiaomi-munch-l11r", .of_match_table = l11r_match },
++};
++module_mipi_dsi_driver(l11r_driver);
++MODULE_DESCRIPTION("POCO F4 L11R 38:08:0a DSC panel experiment");
++MODULE_LICENSE("GPL");
+diff --git a/drivers/video/fbdev/core/fbcon.c b/drivers/video/fbdev/core/fbcon.c
+index 57ddb950291efa2f37892cbbd82542e01b356f4a..60e7d0b6b484729c00cc36a24c14a2e064d3f4af 100644
+--- a/drivers/video/fbdev/core/fbcon.c
++++ b/drivers/video/fbdev/core/fbcon.c
+@@ -174,7 +174,14 @@ static const struct consw fb_con;
+ 
+ #define advance_row(p, delta) (unsigned short *)((unsigned long)(p) + (delta) * vc->vc_size_row)
+ 
+-static bool fbcon_cursor_blink = true;
++/*
++ * K40S munch L11R workaround: on this command-mode DSI panel, every fbcon
++ * cursor-blink dirty flush triggers a DPU commit that makes the whole OLED
++ * panel flash.  Keep the cursor visible but do not queue the blink worker
++ * before userspace can adjust the sysfs attribute.  This is software-only;
++ * no display power, clock or brightness register setting is changed.
++ */
++static bool fbcon_cursor_blink;
+ 
+ #define divides(a, b)	((!(a) || (b)%(a)) ? 0 : 1)
+ 
+-- 
+2.56.0.windows.1
+
+
+From b5a2542b82777995c1af2773127c0472aef475d8 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Mon, 21 Dec 2026 15:04:17 +0800
+Subject: [PATCH 03/13] arm64: dts: qcom: munch: record stock USB2-only and FSA
+ bus mapping
+
+Stock munch overlay16 disables the generic SM8250 QMP USB3-DP and secondary QMP PHY fragments and limits DWC3 to high-speed. Remove the stale FSA4480 node from i2c15; stock FSA4480@42 sits on qupv3_se11_i2c (i2c11) and is not needed for the verified USB2 OTG path.
+---
+ .../boot/dts/qcom/sm8250-xiaomi-munch.dts     | 21 ++++---------------
+ 1 file changed, 4 insertions(+), 17 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts b/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
+index 2a729dbd6257aa97b945f62ceb4c38ef6ea12bbf..5849cdbcbc3bcce0d06a15a8ec26bfdde0d459eb 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
+@@ -781,22 +781,6 @@ cs35l41_lcv: speaker-amp@41 {
+ 	};
+ };
+ 
+-&i2c15 {
+-	clock-frequency = <100000>;
+-	status = "okay";
+-
+-	typec-mux@42 {
+-		compatible = "fcs,fsa4480";
+-		reg = <0x42>;
+-		/* Not present on this munch unit: I2C probe returns -ENODEV.
+-		 * USB2 OTG works through PM8150B TCPM without this SBU mux. */
+-		status = "disabled";
+-
+-		vcc-supply = <&vreg_bob>;
+-
+-	};
+-};
+-
+ &i2c16 {
+ 	status = "okay";
+ 
+@@ -1290,7 +1274,10 @@ bluetooth {
+ };
+ 
+ &usb_1 {
+-	/* USB 2.0 only */
++	/* Stock munch overlay16 removes the QMP USB3/DP PHY and restricts DWC3
++	 * to high-speed.  Do not re-enable the generic SM8250 combo PHY here.
++	 * The stock FSA4480 is on qupv3_se11_i2c = i2c11 (not i2c15), used for
++	 * USB-C SBU switching; it is not needed for the verified USB2 OTG path. */
+ 	qcom,select-utmi-as-pipe-clk;
+ 	status = "okay";
+ };
+-- 
+2.56.0.windows.1
+
+
+From 49f7dfb19d4235dd6b4476832256ef12d9b7908b Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Mon, 21 Dec 2026 16:52:38 +0800
+Subject: [PATCH 04/13] arm64: dts: qcom: munch: set verified PM8150B OTG
+ current limit to 3A
+
+Stable (non-experimental) power configuration authorized by owner after testing. PM8150B hardware table and stock qpnp-smb5-munch default OTG_CL request support 3A. Raise only actual DCDC OTG current limit from conservative 500mA to 3000mA; external Rp/PDO advertisement stays unchanged. Native QMP USB3/DP remains stock-disabled; no probes or DP changes.
+---
+ arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts b/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
+index 5849cdbcbc3bcce0d06a15a8ec26bfdde0d459eb..6432081e9268f79248cf2e0aced8c619f2d0bc5a 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
+@@ -943,8 +943,8 @@ vol_up_n: vol-up-n-state {
+ };
+ 
+ &pm8150b_vbus {
+-	regulator-min-microamp = <500000>;
+-	regulator-max-microamp = <500000>;
++	regulator-min-microamp = <3000000>;
++	regulator-max-microamp = <3000000>;
+ 	status = "okay";
+ };
+ 
+-- 
+2.56.0.windows.1
+
+
+From 9410c9945c4fa0198702b1ce1d31a1839e90da45 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Mon, 21 Dec 2026 17:23:48 +0800
+Subject: [PATCH 05/13] arm64: qcom munch: disable unfinished PCIe/audio and
+ quiet optional GPU/UFS probes
+
+For GNOME/Wayland bring-up, treat Adreno vdd/vddcx as optional (already NULL-safe, managed by GMU domains), disable unfinished PCIe controller/PHY and sound card, demote optional UFS vdd-hba absence to debug, and disable SOUND core in fragment so no misleading ALSA boot message. Stable GPU work uses upstream newer a650_sqe.fw and original munch signed a650_zap.elf, not kernel source changes.
+---
+ arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts |  7 +++++--
+ drivers/gpu/drm/msm/msm_gpu.c                    | 10 ++++++++--
+ drivers/ufs/host/ufshcd-pltfrm.c                 | 11 ++++++++++-
+ 3 files changed, 23 insertions(+), 5 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts b/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
+index 6432081e9268f79248cf2e0aced8c619f2d0bc5a..4991ec2b8fef1ce7c09661a1cc463fbed2688d25 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
+@@ -906,13 +906,14 @@ touchscreen@0 {
+ };
+ 
+ &pcie0 {
+-	status = "okay";
++	/* WiFi/PCIe bring-up is not complete yet; do not repeatedly probe it. */
++	status = "disabled";
+ };
+ 
+ &pcie0_phy {
+ 	vdda-phy-supply = <&vreg_l5a_0p88>;
+ 	vdda-pll-supply = <&vreg_l9a_1p2>;
+-	status = "okay";
++	status = "disabled";
+ };
+ 
+ &pcieport0 {
+@@ -1060,6 +1061,8 @@ &lpass_tlmm {
+ };
+ 
+ &sound {
++	/* Audio DSP/codec graph is not complete yet; keep the unfinished card disabled. */
++	status = "disabled";
+ 	compatible = "qcom,sm8250-sndcard";
+ 	model = "xiaomi-munch";
+ 	pinctrl-names = "default";
+diff --git a/drivers/gpu/drm/msm/msm_gpu.c b/drivers/gpu/drm/msm/msm_gpu.c
+index 0c2c356362518808d2ca3d54d3b5ae58c2498f28..28cea47c74cecd8e96be725f76fbac5e7a17eb94 100644
+--- a/drivers/gpu/drm/msm/msm_gpu.c
++++ b/drivers/gpu/drm/msm/msm_gpu.c
+@@ -956,12 +956,18 @@ int msm_gpu_init(struct drm_device *drm, struct platform_device *pdev,
+ 		gpu->ebi1_clk = NULL;
+ 
+ 	/* Acquire regulators: */
+-	gpu->gpu_reg = devm_regulator_get(&pdev->dev, "vdd");
++	/*
++	 * vdd/vddcx are optional: SM8250 boards leave GPU power to the GMU/
++	 * GPUCC power domains.  Requesting them as mandatory creates dummy
++	 * supplies and misleading warnings; the code below already handles
++	 * a missing regulator as NULL.
++	 */
++	gpu->gpu_reg = devm_regulator_get_optional(&pdev->dev, "vdd");
+ 	DBG("gpu_reg: %p", gpu->gpu_reg);
+ 	if (IS_ERR(gpu->gpu_reg))
+ 		gpu->gpu_reg = NULL;
+ 
+-	gpu->gpu_cx = devm_regulator_get(&pdev->dev, "vddcx");
++	gpu->gpu_cx = devm_regulator_get_optional(&pdev->dev, "vddcx");
+ 	DBG("gpu_cx: %p", gpu->gpu_cx);
+ 	if (IS_ERR(gpu->gpu_cx))
+ 		gpu->gpu_cx = NULL;
+diff --git a/drivers/ufs/host/ufshcd-pltfrm.c b/drivers/ufs/host/ufshcd-pltfrm.c
+index 169dbc1a75fe5734c55839354bec00b92f0d0141..406ad52daf49e7bfe6e1f36aee3d2d747e8a4819 100644
+--- a/drivers/ufs/host/ufshcd-pltfrm.c
++++ b/drivers/ufs/host/ufshcd-pltfrm.c
+@@ -132,7 +132,16 @@ int ufshcd_populate_vreg(struct device *dev, const char *name,
+ 
+ 	snprintf(prop_name, MAX_PROP_SIZE, "%s-supply", name);
+ 	if (!phandle_exists(np, prop_name, 0)) {
+-		dev_info(dev, "%s: Unable to find %s regulator, assuming enabled\n",
++		/*
++		 * vdd-hba is parsed with skip_current=true and is explicitly
++		 * optional (always-on hardware in most controllers).  Do not
++		 * report a normal optional omission at info level.
++		 */
++		if (skip_current)
++			dev_dbg(dev, "%s: optional %s regulator absent, assuming hardware always-on\n",
++				__func__, prop_name);
++		else
++			dev_info(dev, "%s: Unable to find %s regulator, assuming enabled\n",
+ 				__func__, prop_name);
+ 		goto out;
+ 	}
+-- 
+2.56.0.windows.1
+
+
+From 1305dff4669e34cadac57995415fc2a0e294f85d Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Mon, 21 Dec 2026 18:26:02 +0800
+Subject: [PATCH 06/13] input: touchscreen: add munch FT3658U SPI driver and
+ enable GENI SPI4
+
+Port the minimal WoA munch driver derived from Xiaomi OSS focaltech_fts: read-only application firmware, 10 Type-B slots, CRC validation. Bind as xiaomi,munch-ft3658u with stock overlay evidence GPIO39 falling, GPIO33 active-low reset, L1C VIO and L10C VDD, raw coords8640x19200. Enable QCOM GENI SPI master builtin. Verified appID56:52 and user touch interaction in GNOME Wayland. Also PON is builtin now so pm8941_pwrkey input works.
+---
+ .../boot/dts/qcom/sm8250-xiaomi-munch.dts     |  19 +-
+ drivers/input/touchscreen/Kconfig             |   9 +
+ drivers/input/touchscreen/Makefile            |   2 +
+ drivers/input/touchscreen/munch-ft3658u.c     | 185 ++++++++++++++++++
+ .../input/touchscreen/munch-touch-protocol.h  |  43 ++++
+ 5 files changed, 253 insertions(+), 5 deletions(-)
+ create mode 100644 drivers/input/touchscreen/munch-ft3658u.c
+ create mode 100644 drivers/input/touchscreen/munch-touch-protocol.h
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts b/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
+index 4991ec2b8fef1ce7c09661a1cc463fbed2688d25..d7066e833a87efa7b7769f53bd368fcb19f2772a 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
+@@ -889,7 +889,10 @@ &spi4 {
+ 	cs-gpios = <&tlmm 11 GPIO_ACTIVE_LOW>;
+ 
+ 	touchscreen@0 {
+-		compatible = "focaltech,ft8756-spi";
++		/* Stock munch uses FocalTech focaltech_spi configured for FT3658U
++		 * (app ID 56:52), not the I2C edt-ft5x06 driver.
++		 */
++		compatible = "xiaomi,munch-ft3658u";
+ 		reg = <0>;
+ 
+ 		spi-max-frequency = <6000000>;
+@@ -897,11 +900,17 @@ touchscreen@0 {
+ 		pinctrl-0 = <&ts_active>;
+ 		pinctrl-names = "default";
+ 
+-		irq-gpio = <&tlmm 39 IRQ_TYPE_EDGE_FALLING>;
+-		reset-gpio = <&tlmm 33 GPIO_ACTIVE_HIGH>;
++		interrupt-parent = <&tlmm>;
++		interrupts = <39 IRQ_TYPE_EDGE_FALLING>;
++		reset-gpios = <&tlmm 33 GPIO_ACTIVE_LOW>;
+ 
+-		vio-supply = <&vreg_l10c_3p0>;
+-		ibb-supply = <&vreg_l1c_1p8>;
++		/* Stock munch: VIO=PM8150L L1C 1.8V, VDD=PM8150L L10C.
++		 * Raw FT3658U coordinates use 1/8-pixel units.
++		 */
++		vio-supply = <&vreg_l1c_1p8>;
++		vdd-supply = <&vreg_l10c_3p0>;
++		touchscreen-size-x = <8640>;
++		touchscreen-size-y = <19200>;
+ 	};
+ };
+ 
+diff --git a/drivers/input/touchscreen/Kconfig b/drivers/input/touchscreen/Kconfig
+index 9b9ae8ac3f7fd3b9e948083fcd05afabdcd69bca..9816d39247283654e56f3eb5433ddb19f897517b 100644
+--- a/drivers/input/touchscreen/Kconfig
++++ b/drivers/input/touchscreen/Kconfig
+@@ -1414,4 +1414,13 @@ config TOUCHSCREEN_HIMAX_HX83112B
+ 	  To compile this driver as a module, choose M here: the
+ 	  module will be called himax_hx83112b.
+ 
++
++config TOUCHSCREEN_MUNCH_FT3658U
++	tristate "Xiaomi munch FT3658U SPI touchscreen"
++	depends on SPI && OF
++	help
++	  Initial mainline input driver for the FocalTech FT3658U controller on
++	  Xiaomi munch. Reads the existing application firmware only; no flash
++	  or firmware update commands are implemented.
++
+ endif
+diff --git a/drivers/input/touchscreen/Makefile b/drivers/input/touchscreen/Makefile
+index bfd9de83389d8833dbe7cc2641cb24493cdf3807..a7192250138043d117352c8cdf936513af7fa9aa 100644
+--- a/drivers/input/touchscreen/Makefile
++++ b/drivers/input/touchscreen/Makefile
+@@ -119,3 +119,5 @@ obj-$(CONFIG_TOUCHSCREEN_IQS5XX)	+= iqs5xx.o
+ obj-$(CONFIG_TOUCHSCREEN_IQS7211)	+= iqs7211.o
+ obj-$(CONFIG_TOUCHSCREEN_ZINITIX)	+= zinitix.o
+ obj-$(CONFIG_TOUCHSCREEN_HIMAX_HX83112B)	+= himax_hx83112b.o
++
++obj-$(CONFIG_TOUCHSCREEN_MUNCH_FT3658U) += munch-ft3658u.o
+diff --git a/drivers/input/touchscreen/munch-ft3658u.c b/drivers/input/touchscreen/munch-ft3658u.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..4a147d02af4b4837d368420012cf8a993b78bdb3
+--- /dev/null
++++ b/drivers/input/touchscreen/munch-ft3658u.c
+@@ -0,0 +1,185 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/* Xiaomi POCO F4 touch bring-up. Protocol derived from Xiaomi munch-s-oss,
++ * focaltech_spi, copyright 2012-2020 FocalTech Systems, Ltd.
++ * No bootloader, flash erase, firmware upgrade or factory-test commands.
++ */
++#include <linux/delay.h>
++#include <linux/gpio/consumer.h>
++#include <linux/input/mt.h>
++#include <linux/input/touchscreen.h>
++#include <linux/interrupt.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/regulator/consumer.h>
++#include <linux/spi/spi.h>
++#include "munch-touch-protocol.h"
++
++struct munch_touch {
++ struct spi_device *spi;
++ struct input_dev *input;
++ struct gpio_desc *reset;
++ struct regulator *vio, *vdd;
++ struct touchscreen_properties prop;
++ u8 tx[MUNCH_TOUCH_BYTES + 9];
++ u8 rx[MUNCH_TOUCH_BYTES + 9];
++};
++
++static int munch_touch_read(struct munch_touch *ts, u8 reg, u8 *data, size_t n)
++{
++ size_t len = n + 9;
++ int retry, ret = -EIO;
++ if (!n || n > MUNCH_TOUCH_BYTES)
++  return -EINVAL;
++ for (retry = 0; retry < 3; retry++) {
++  struct spi_transfer xfer = { .tx_buf = ts->tx, .rx_buf = ts->rx, .len = len };
++  memset(ts->tx, 0, sizeof(ts->tx));
++  memset(ts->rx, 0, sizeof(ts->rx));
++  ts->tx[0] = reg;
++  ts->tx[1] = 0xa0; /* read + CRC */
++  ts->tx[2] = n >> 8;
++  ts->tx[3] = n;
++  ret = spi_sync_transfer(ts->spi, &xfer, 1);
++  usleep_range(150, 250);
++  if (ret)
++   continue;
++  if ((ts->rx[3] & 0xa0) ||
++      munch_touch_crc(ts->rx + 7, n) != (ts->rx[7 + n] | (ts->rx[8 + n] << 8))) {
++   ret = -EIO;
++   continue;
++  }
++  memcpy(data, ts->rx + 7, n);
++  return 0;
++ }
++ return ret;
++}
++
++static irqreturn_t munch_touch_irq(int irq, void *data)
++{
++ struct munch_touch *ts = data;
++ struct munch_touch_point points[MUNCH_TOUCH_POINTS];
++ u8 packet[MUNCH_TOUCH_BYTES];
++ int n, i, ret;
++ ret = munch_touch_read(ts, 1, packet, sizeof(packet));
++ if (ret) {
++  dev_err_ratelimited(&ts->spi->dev, "touch SPI/CRC read failed: %d\n", ret);
++  return IRQ_HANDLED;
++ }
++ n = munch_touch_decode(packet, points, ts->prop.max_x, ts->prop.max_y);
++ if (n < 0) {
++  dev_warn_ratelimited(&ts->spi->dev, "invalid touch frame: header %02x %02x\n", packet[0], packet[1]);
++  return IRQ_HANDLED;
++ }
++ for (i = 0; i < n; i++) {
++  input_mt_slot(ts->input, points[i].id);
++  input_mt_report_slot_state(ts->input, MT_TOOL_FINGER, true);
++  touchscreen_report_pos(ts->input, &ts->prop, points[i].x, points[i].y, true);
++  input_report_abs(ts->input, ABS_MT_TOUCH_MAJOR, points[i].area ?: 1);
++ }
++ input_mt_sync_frame(ts->input);
++ input_sync(ts->input);
++ return IRQ_HANDLED;
++}
++
++static void munch_touch_power_off(void *data)
++{
++ struct munch_touch *ts = data;
++ gpiod_set_value_cansleep(ts->reset, 1);
++ regulator_disable(ts->vdd);
++ regulator_disable(ts->vio);
++}
++
++static int munch_touch_probe(struct spi_device *spi)
++{
++ struct device *dev = &spi->dev;
++ struct munch_touch *ts;
++ u8 high = 0, low = 0;
++ int ret, attempt;
++ if (spi->irq <= 0)
++  return dev_err_probe(dev, -EINVAL, "missing touch IRQ\n");
++ ts = devm_kzalloc(dev, sizeof(*ts), GFP_KERNEL);
++ if (!ts)
++  return -ENOMEM;
++ ts->spi = spi;
++ spi_set_drvdata(spi, ts);
++ spi->mode = SPI_MODE_0;
++ spi->bits_per_word = 8;
++ ret = spi_setup(spi);
++ if (ret)
++  return ret;
++ ts->vio = devm_regulator_get(dev, "vio");
++ if (IS_ERR(ts->vio))
++  return dev_err_probe(dev, PTR_ERR(ts->vio), "vio\n");
++ ts->vdd = devm_regulator_get(dev, "vdd");
++ if (IS_ERR(ts->vdd))
++  return dev_err_probe(dev, PTR_ERR(ts->vdd), "vdd\n");
++ ts->reset = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
++ if (IS_ERR(ts->reset))
++  return dev_err_probe(dev, PTR_ERR(ts->reset), "reset\n");
++ msleep(1);
++ ret = regulator_enable(ts->vio);
++ if (ret)
++  return ret;
++ msleep(1);
++ ret = regulator_enable(ts->vdd);
++ if (ret) {
++  regulator_disable(ts->vio);
++  return ret;
++ }
++ ret = devm_add_action_or_reset(dev, munch_touch_power_off, ts);
++ if (ret)
++  return ret;
++ msleep(10);
++ gpiod_set_value_cansleep(ts->reset, 0);
++ msleep(200);
++ /* Stock app ID 56:52. Do not enter ROM or accept another protocol blindly. */
++ for (attempt = 0; attempt < 10; attempt++) {
++  ret = munch_touch_read(ts, 0xa3, &high, 1);
++  if (!ret)
++   ret = munch_touch_read(ts, 0x9f, &low, 1);
++  if (!ret && high == 0x56 && low == 0x52)
++   break;
++  msleep(100);
++ }
++ if (ret || high != 0x56 || low != 0x52)
++  return dev_err_probe(dev, ret ?: -ENODEV,
++                       "touch app ID %02x:%02x, expected 56:52; no firmware writes attempted\n", high, low);
++ ts->input = devm_input_allocate_device(dev);
++ if (!ts->input)
++  return -ENOMEM;
++ ts->input->name = "POCO F4 FT3658U Touchscreen";
++ ts->input->id.bustype = BUS_SPI;
++ input_set_abs_params(ts->input, ABS_MT_POSITION_X, 0, 10799, 0, 0);
++ input_set_abs_params(ts->input, ABS_MT_POSITION_Y, 0, 23999, 0, 0);
++ input_set_abs_params(ts->input, ABS_MT_TOUCH_MAJOR, 0, 15, 0, 0);
++ touchscreen_parse_properties(ts->input, true, &ts->prop);
++ ret = input_mt_init_slots(ts->input, MUNCH_TOUCH_POINTS,
++                           INPUT_MT_DIRECT | INPUT_MT_DROP_UNUSED);
++ if (ret)
++  return ret;
++ ret = input_register_device(ts->input);
++ if (ret)
++  return ret;
++ ret = devm_request_threaded_irq(dev, spi->irq, NULL, munch_touch_irq,
++                                 IRQF_ONESHOT, dev_name(dev), ts);
++ if (ret)
++  return dev_err_probe(dev, ret, "touch IRQ\n");
++ dev_info(dev, "FT3658U app 56:52 ready, raw coordinates %ux%u, IRQ %d\n",
++          ts->prop.max_x + 1, ts->prop.max_y + 1, spi->irq);
++ return 0;
++}
++static const struct of_device_id munch_touch_match[] = {
++ { .compatible = "xiaomi,munch-ft3658u" }, { }
++};
++MODULE_DEVICE_TABLE(of, munch_touch_match);
++static const struct spi_device_id munch_touch_ids[] = {
++ { "munch-ft3658u", 0 }, { }
++};
++MODULE_DEVICE_TABLE(spi, munch_touch_ids);
++static struct spi_driver munch_touch_driver = {
++ .driver = { .name = "munch-ft3658u", .of_match_table = munch_touch_match },
++ .probe = munch_touch_probe,
++ .id_table = munch_touch_ids,
++};
++module_spi_driver(munch_touch_driver);
++MODULE_LICENSE("GPL");
++MODULE_DESCRIPTION("POCO F4 FT3658U SPI touch experiment");
+diff --git a/drivers/input/touchscreen/munch-touch-protocol.h b/drivers/input/touchscreen/munch-touch-protocol.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..11e365a71a67147c0f0397de0cc816848b11d26e
+--- /dev/null
++++ b/drivers/input/touchscreen/munch-touch-protocol.h
+@@ -0,0 +1,43 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/* FT3658U wire decoding, from Xiaomi munch-s-oss focaltech_spi. */
++#define MUNCH_TOUCH_POINTS 10
++#define MUNCH_TOUCH_BYTES 62
++struct munch_touch_point { unsigned int x, y, id, area; };
++static inline unsigned int munch_touch_crc(const unsigned char *p, unsigned int n)
++{
++ unsigned int crc = 0xffff, i;
++ while (n--) {
++  crc ^= *p++;
++  for (i = 0; i < 8; i++)
++   crc = (crc >> 1) ^ ((crc & 1) ? 0x8408 : 0);
++ }
++ return crc;
++}
++/* Return active contacts or -1 for malformed frames; never report a partial frame. */
++static inline int munch_touch_decode(const unsigned char *p,
++                                    struct munch_touch_point *out,
++                                    unsigned int max_x, unsigned int max_y)
++{
++ unsigned int i, count = p[1] & 15, seen = 0, n = 0;
++ if (count > MUNCH_TOUCH_POINTS)
++  return -1;
++ for (i = 0; i < MUNCH_TOUCH_POINTS; i++) {
++  unsigned int b = 2 + i * 6, id = p[b + 2] >> 4, flag = p[b] >> 6;
++  unsigned int x, y;
++  if (id == 15)
++   break;
++  if (id >= MUNCH_TOUCH_POINTS || (seen & (1U << id)) || flag == 3)
++   return -1;
++  seen |= 1U << id;
++  if (flag == 1)
++   continue;
++  x = ((p[b] & 15) << 11) | (p[b + 1] << 3) | (p[b + 4] >> 5);
++  y = ((p[b + 2] & 15) << 11) | (p[b + 3] << 3) | ((p[b + 4] >> 2) & 7);
++  if (!count || x > max_x || y > max_y)
++   return -1;
++  out[n++] = (struct munch_touch_point){ x, y, id, p[b + 5] >> 4 };
++ }
++ if (n != count)
++  return -1;
++ return n;
++}
+-- 
+2.56.0.windows.1
+
+
+From e7d8a5e4f75e63650a0fda01436443744e70a937 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Tue, 22 Dec 2026 01:01:33 +0800
+Subject: [PATCH 07/13] drm/msm: fix L11R boot logo corruption and display
+ bring-up
+
+---
+ drivers/clk/clk.c                             | 14 +++++
+ drivers/clk/qcom/dispcc-sm8250.c              | 38 +++++++++++++
+ drivers/gpu/drm/msm/msm_fbdev.c               | 28 ++++++---
+ .../gpu/drm/panel/panel-xiaomi-munch-l11r.c   | 57 ++++++++++++++++---
+ 4 files changed, 119 insertions(+), 18 deletions(-)
+
+diff --git a/drivers/clk/clk.c b/drivers/clk/clk.c
+index d045e8d3222b7bb2231f8c19c23a4c35bb518308..b6f3f08eb6b396852eb915ae72da3c8df4630404 100644
+--- a/drivers/clk/clk.c
++++ b/drivers/clk/clk.c
+@@ -3956,9 +3956,23 @@ static void clk_core_reparent_orphans_nolock(void)
+ 		 * are enabled during init but might not have a parent yet.
+ 		 */
+ 		if (parent) {
++			/*
++			 * An unused orphan has no prepared consumer yet.  Its
++			 * CLK_OPS_PARENT_ENABLE flag would nevertheless make the
++			 * reparent helpers turn the newly discovered parent on
++			 * and immediately off.  For DSI PLL parents this starts
++			 * the PLL before its rate is configured, causing
++			 * "DSI PLL lock failed" and unbalanced clock warnings.
++			 * Only migrate the clock topology while the orphan is
++			 * unprepared; restore the flag afterwards.
++			 */
++			unsigned long saved_flags = orphan->flags;
++			if (!orphan->prepare_count)
++				orphan->flags &= ~CLK_OPS_PARENT_ENABLE;
+ 			/* update the clk tree topology */
+ 			__clk_set_parent_before(orphan, parent);
+ 			__clk_set_parent_after(orphan, parent, NULL);
++			orphan->flags = saved_flags;
+ 			__clk_recalc_accuracies(orphan);
+ 			__clk_recalc_rates(orphan, true, 0);
+ 
+diff --git a/drivers/clk/qcom/dispcc-sm8250.c b/drivers/clk/qcom/dispcc-sm8250.c
+index fdc07323f2986caa4756bdef02067f2589bec60f..4a1e8d89b679c2c82c4dd9f7c794c5e67d788c21 100644
+--- a/drivers/clk/qcom/dispcc-sm8250.c
++++ b/drivers/clk/qcom/dispcc-sm8250.c
+@@ -4,7 +4,10 @@
+  */
+ 
+ #include <linux/clk-provider.h>
++#include <linux/io.h>
+ #include <linux/module.h>
++#include <linux/of.h>
++#include <linux/of_address.h>
+ #include <linux/platform_device.h>
+ #include <linux/pm_runtime.h>
+ #include <linux/regmap.h>
+@@ -1256,6 +1259,41 @@ static int disp_cc_sm8250_probe(struct platform_device *pdev)
+ 	struct regmap *regmap;
+ 	int ret;
+ 
++	/*
++	 * The bootloader's Redmi logo is still being scanned by the panel
++	 * when this clock controller is probed.  The GPIO controller has not
++	 * probed yet, so gpiod is unavailable (-EPROBE_DEFER).  Drive the
++	 * already-muxed reset line through the SM8250 TLMM north tile's GPIO
++	 * output register before touching the display PLLs/clocks.
++	 *
++	 * TLMM north tile base is reg index 2.  GPIO12 is in that tile:
++	 * io_reg = 0x1000 * 12 + 0x4 = 0xc004, output value is bit 1.
++	 * The panel reset is active-low (physical low = asserted).
++	 */
++	{
++		struct device_node *tlmm;
++		void __iomem *north;
++
++		tlmm = of_find_compatible_node(NULL, NULL, "qcom,sm8250-pinctrl");
++		if (tlmm) {
++			north = of_iomap(tlmm, 2);
++			if (north) {
++				u32 before = readl_relaxed(north + 0xc004);
++
++				writel_relaxed(before & ~BIT(1), north + 0xc004);
++				wmb();
++				pr_info("MUNCH-EARLY-RESET TLMM gpio12 io %08x -> %08x before dispcc PLL writes\n",
++					before, readl_relaxed(north + 0xc004));
++				iounmap(north);
++			} else {
++				pr_info("MUNCH-EARLY-RESET TLMM north tile map failed\n");
++			}
++			of_node_put(tlmm);
++		} else {
++			pr_info("MUNCH-EARLY-RESET TLMM node not found\n");
++		}
++	}
++
+ 	ret = devm_pm_runtime_enable(&pdev->dev);
+ 	if (ret)
+ 		return ret;
+diff --git a/drivers/gpu/drm/msm/msm_fbdev.c b/drivers/gpu/drm/msm/msm_fbdev.c
+index dd6d6c507d77e58de2ea568e66bc42ac14a3d68c..5dc60c0ecf7a3c6edf7d4fb1e35908d4127a224e 100644
+--- a/drivers/gpu/drm/msm/msm_fbdev.c
++++ b/drivers/gpu/drm/msm/msm_fbdev.c
+@@ -113,18 +113,19 @@ int msm_fbdev_driver_fbdev_probe(struct drm_fb_helper *helper,
+ 
+ 	/* allocate backing bo */
+ 	DBG("allocating %llu bytes for fb %d", size, dev->primary->index);
+-	bo = msm_gem_new(dev, size, MSM_BO_SCANOUT | MSM_BO_WC | MSM_BO_STOLEN, NULL);
++	/*
++	 * munch has no continuous-splash/bootloader framebuffer handoff.
++	 * Reusing MSM_BO_STOLEN memory here exposed stale bootloader pixels
++	 * on the OLED during the first commits.  Use a freshly allocated
++	 * scanout object; shmem pages are zeroed and we also clear it below.
++	 */
++	bo = msm_gem_new(dev, size, MSM_BO_SCANOUT | MSM_BO_WC, NULL);
+ 	if (IS_ERR(bo)) {
+-		drm_warn(dev, "could not allocate stolen bo\n");
+-		/* try regular bo: */
+-		bo = msm_gem_new(dev, size, MSM_BO_SCANOUT | MSM_BO_WC, NULL);
+-		if (IS_ERR(bo)) {
+-			drm_err(dev, "failed to allocate buffer object\n");
+-			return PTR_ERR(bo);
+-		}
++		drm_err(dev, "failed to allocate buffer object\n");
++		return PTR_ERR(bo);
+ 	}
+ 
+-	msm_gem_object_set_name(bo, "stolenfb");
++	msm_gem_object_set_name(bo, "fb");
+ 
+ 	ret = drm_gem_handle_create(file, bo, &handle);
+ 	if (ret)
+@@ -164,6 +165,15 @@ int msm_fbdev_driver_fbdev_probe(struct drm_fb_helper *helper,
+ 		ret = PTR_ERR(fbi->screen_buffer);
+ 		goto err_msm_gem_unpin;
+ 	}
++	/*
++	 * The preferred MSM_BO_STOLEN allocation can reuse memory that was
++	 * populated by the bootloader.  It is not guaranteed to be cleared.
++	 * On munch this showed a garbled upper half of the OLED until fbcon
++	 * overwrote it.  A framebuffer must start black, not with stale pixels.
++	 * The mapping is write-combined; the first console redraw/flush happens
++	 * after this probe returns.
++	 */
++	memset(fbi->screen_buffer, 0, bo->size);
+ 	fbi->screen_size = bo->size;
+ 	fbi->fix.smem_start = paddr;
+ 	fbi->fix.smem_len = bo->size;
+diff --git a/drivers/gpu/drm/panel/panel-xiaomi-munch-l11r.c b/drivers/gpu/drm/panel/panel-xiaomi-munch-l11r.c
+index 1dc6f13993f9a5f88cee0bb684aec6608a6b8842..fe06ad4b9be74300d973f87d7f67f20477de0b0f 100644
+--- a/drivers/gpu/drm/panel/panel-xiaomi-munch-l11r.c
++++ b/drivers/gpu/drm/panel/panel-xiaomi-munch-l11r.c
+@@ -9,7 +9,9 @@
+ #include <linux/of.h>
+ #include <linux/property.h>
+ #include <linux/regulator/consumer.h>
++#include <video/mipi_display.h>
+ #include <drm/display/drm_dsc.h>
++#include <drm/display/drm_dsc_helper.h>
+ #include <drm/drm_connector.h>
+ #include <drm/drm_mipi_dsi.h>
+ #include <drm/drm_modes.h>
+@@ -63,6 +65,47 @@ static int l11r_send(struct l11r *ctx, const struct l11r_cmd *cmds, size_t count
+  return 0;
+ }
+ 
++/*
++ * Stock mdss_dsi_panel_on() sends the panel's on-command set and then
++ * explicitly transmits the 128-byte MIPI Picture Parameter Set (type 0x0a)
++ * in LP mode with a 10 ms wait.  The stock on-command set also contains an
++ * early vendor 0x9e write with the same bytes, but that is not a substitute
++ * for this post-on PPS: the downstream driver sends both.  Match that order
++ * so the panel's DSC decoder is ready before the first compressed frame.
++ */
++static int l11r_send_post_on_pps(struct l11r *ctx)
++{
++ struct drm_dsc_picture_parameter_set pps;
++ struct mipi_dsi_msg msg = {
++  .channel = ctx->dsi->channel,
++  .type = MIPI_DSI_PICTURE_PARAMETER_SET,
++  .flags = MIPI_DSI_MSG_USE_LPM,
++  .tx_len = sizeof(pps),
++  .tx_buf = &pps,
++ };
++ ssize_t ret;
++
++ drm_dsc_pps_payload_pack(&pps, &ctx->dsc);
++ ret = ctx->dsi->host->ops->transfer(ctx->dsi->host, &msg);
++ if (ret < 0) {
++  dev_err(&ctx->dsi->dev, "L11R post-on MIPI PPS failed: %zd\n", ret);
++  return ret;
++ }
++ msleep(10);
++ return 0;
++}
++
++static int l11r_set_brightness_raw(struct l11r *ctx, u16 brightness)
++{
++ unsigned long flags = ctx->dsi->mode_flags;
++ int ret;
++
++ ctx->dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
++ ret = mipi_dsi_dcs_set_display_brightness_large(ctx->dsi, brightness);
++ ctx->dsi->mode_flags = flags;
++ return ret;
++}
++
+ static int l11r_prepare(struct drm_panel *panel)
+ {
+  struct l11r *ctx = to_l11r(panel);
+@@ -84,6 +127,9 @@ static int l11r_prepare(struct drm_panel *panel)
+   ret = l11r_send(ctx, l11r_on_120, ARRAY_SIZE(l11r_on_120));
+  else
+   ret = l11r_send(ctx, l11r_on, ARRAY_SIZE(l11r_on));
++ if (ret)
++  goto disable_vci;
++ ret = l11r_send_post_on_pps(ctx);
+  if (ret)
+   goto disable_vci;
+  ctx->prepared = true;
+@@ -163,14 +209,7 @@ static int l11r_backlight_update(struct backlight_device *bl)
+  struct l11r *ctx = bl_get_data(bl);
+  if (!ctx->prepared)
+   return 0;
+- {
+-  unsigned long flags = ctx->dsi->mode_flags;
+-  int ret;
+-  ctx->dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
+-  ret = mipi_dsi_dcs_set_display_brightness_large(ctx->dsi, backlight_get_brightness(bl));
+-  ctx->dsi->mode_flags = flags;
+-  return ret;
+- }
++ return l11r_set_brightness_raw(ctx, backlight_get_brightness(bl));
+ }
+ 
+ static const struct backlight_ops l11r_backlight_ops = {
+@@ -192,7 +231,7 @@ static int l11r_probe(struct mipi_dsi_device *dsi)
+  if (IS_ERR(ctx))
+   return PTR_ERR(ctx);
+  ctx->dsi = dsi;
+- ctx->refresh_rate = 60;
++ ctx->refresh_rate = 120;
+  if (device_property_present(dev, "xiaomi,refresh-rate")) {
+   ret = device_property_read_u32(dev, "xiaomi,refresh-rate", &ctx->refresh_rate);
+   if (ret)
+-- 
+2.56.0.windows.1
+
+
+From 24e11bf4cf81365c77690e142634f22d6dd8bde3 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Tue, 22 Dec 2026 01:22:42 +0800
+Subject: [PATCH 08/13] arm64: dts: munch: enable PCIe0 WiFi and assign local
+ MAC addresses
+
+---
+ .../boot/dts/qcom/sm8250-xiaomi-munch.dts     | 205 ++++++++++++------
+ 1 file changed, 134 insertions(+), 71 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts b/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
+index d7066e833a87efa7b7769f53bd368fcb19f2772a..23ddab42f54cb0661191f83b0e4f5df3f5a9244a 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
+@@ -56,6 +56,25 @@ battery: battery {
+ 		voltage-max-design-microvolt = <4460000>;
+ 	};
+ 
++	wcd938x: audio-codec {
++		compatible = "qcom,wcd9380-codec";
++		reset-gpios = <&tlmm 32 GPIO_ACTIVE_LOW>;
++		vdd-buck-supply = <&vreg_s4a_1p8>;
++		vdd-rxtx-supply = <&vreg_s4a_1p8>;
++		vdd-io-supply = <&vreg_s4a_1p8>;
++		vdd-mic-bias-supply = <&vreg_bob>;
++		qcom,micbias1-microvolt = <1800000>;
++		qcom,micbias2-microvolt = <1800000>;
++		qcom,micbias3-microvolt = <1800000>;
++		qcom,micbias4-microvolt = <1800000>;
++		qcom,mbhc-buttons-vthreshold-microvolt = <75000 150000 237000 500000 500000 500000 500000 500000>;
++		qcom,mbhc-headset-vthreshold-microvolt = <1700000>;
++		qcom,mbhc-headphone-vthreshold-microvolt = <50000>;
++		qcom,rx-device = <&wcd_rx>;
++		qcom,tx-device = <&wcd_tx>;
++		#sound-dai-cells = <1>;
++	};
++
+ 	gpio_keys: gpio-keys {
+ 		compatible = "gpio-keys";
+ 
+@@ -738,48 +757,6 @@ nfc@28 {
+ 	};
+ };
+ 
+-&i2c3 {
+-	clock-frequency = <1000000>;
+-	status = "okay";
+-
+-	cs35l41_rcv: speaker-amp@40 {
+-		compatible = "cirrus,cs35l41";
+-		reg = <0x40>;
+-		VA-supply = <&vreg_s4a_1p8>;
+-		VP-supply = <&vph_pwr>;
+-		interrupt-parent = <&tlmm>;
+-		interrupts = <113 IRQ_TYPE_LEVEL_LOW>;
+-		reset-gpios = <&tlmm 114 GPIO_ACTIVE_HIGH>;
+-		cirrus,boost-type = <0>;
+-		cirrus,boost-peak-milliamp = <4000>;
+-		cirrus,boost-ind-nanohenry = <1000>;
+-		cirrus,boost-cap-microfarad = <15>;
+-		cirrus,asp-sdout-hiz = <3>;
+-		cirrus,gpio2-src-select = <4>;
+-		cirrus,gpio2-output-enable;
+-		sound-name-prefix = "RCV";
+-		#sound-dai-cells = <1>;
+-	};
+-
+-	cs35l41_lcv: speaker-amp@41 {
+-		compatible = "cirrus,cs35l41";
+-		reg = <0x41>;
+-		VA-supply = <&vreg_s4a_1p8>;
+-		VP-supply = <&vph_pwr>;
+-		interrupt-parent = <&tlmm>;
+-		interrupts = <112 IRQ_TYPE_LEVEL_LOW>;
+-		reset-gpios = <&tlmm 114 GPIO_ACTIVE_HIGH>;
+-		cirrus,boost-type = <0>;
+-		cirrus,boost-peak-milliamp = <4000>;
+-		cirrus,boost-ind-nanohenry = <1000>;
+-		cirrus,boost-cap-microfarad = <15>;
+-		cirrus,asp-sdout-hiz = <3>;
+-		cirrus,gpio2-src-select = <4>;
+-		cirrus,gpio2-output-enable;
+-		sound-name-prefix = "LCV";
+-		#sound-dai-cells = <1>;
+-	};
+-};
+ 
+ &i2c16 {
+ 	status = "okay";
+@@ -915,20 +892,24 @@ touchscreen@0 {
+ };
+ 
+ &pcie0 {
+-	/* WiFi/PCIe bring-up is not complete yet; do not repeatedly probe it. */
+-	status = "disabled";
++	status = "okay";
+ };
+ 
+ &pcie0_phy {
+ 	vdda-phy-supply = <&vreg_l5a_0p88>;
+ 	vdda-pll-supply = <&vreg_l9a_1p2>;
+-	status = "disabled";
++	status = "okay";
+ };
+ 
+ &pcieport0 {
+ 	wifi@0 {
+ 		compatible = "pci17cb,1101";
+ 		reg = <0x10000 0x0 0x0 0x0 0x0>;
++		/* Locally administered, serial-derived MAC.  The stock
++		 * wlan_mac.bin was not present in persist after userdata was
++		 * repurposed, and the QCA6390 board data leaves it zero.
++		 */
++		local-mac-address = [ 02 37 c8 cf e0 02 ];
+ 
+ 		vddrfacmn-supply = <&vreg_pmu_rfa_cmn>;
+ 		vddaon-supply = <&vreg_pmu_aon_0p59>;
+@@ -1057,12 +1038,23 @@ dai@56 {
+ 
+ &q6asmdai {
+ 	dai@0 {
+-		reg = <0>;
++		reg = <MSM_FRONTEND_DAI_MULTIMEDIA1>;
++	};
++	dai@1 {
++		reg = <MSM_FRONTEND_DAI_MULTIMEDIA2>;
++	};
++	dai@2 {
++		reg = <MSM_FRONTEND_DAI_MULTIMEDIA3>;
+ 	};
+ };
+ 
+ &vamacro {
+-	status = "disabled";
++	/* fsgen clock supplier for RX/TX/WSA macros; enabled on munch.
++	 * Stock munch overlay16 uses 600000 Hz DMIC sample rate and 1.8V micb.
++	 */
++	status = "okay";
++	qcom,dmic-sample-rate = <600000>;
++	vdd-micb-supply = <&vreg_s4a_1p8>;
+ };
+ 
+ &lpass_tlmm {
+@@ -1070,35 +1062,52 @@ &lpass_tlmm {
+ };
+ 
+ &sound {
+-	/* Audio DSP/codec graph is not complete yet; keep the unfinished card disabled. */
+-	status = "disabled";
+ 	compatible = "qcom,sm8250-sndcard";
+-	model = "xiaomi-munch";
+-	pinctrl-names = "default";
+-	pinctrl-0 = <&tert_tdm_active>;
++	model = "xiaomi-munch-WCD9380-WSA8810";
++	audio-routing =
++		"SpkrLeft IN", "WSA_SPK1 OUT",
++		"SpkrRight IN", "WSA_SPK2 OUT",
++		"IN1_HPHL", "HPHL_OUT",
++		"IN2_HPHR", "HPHR_OUT",
++		"AMIC1", "MIC BIAS1",
++		"AMIC2", "MIC BIAS2",
++		"AMIC3", "MIC BIAS3",
++		"AMIC4", "MIC BIAS3",
++		"AMIC5", "MIC BIAS4",
++		"TX SWR_ADC0", "ADC1_OUTPUT",
++		"TX SWR_ADC1", "ADC2_OUTPUT",
++		"TX SWR_ADC2", "ADC3_OUTPUT",
++		"TX SWR_ADC3", "ADC4_OUTPUT";
+ 
+ 	mm1-dai-link {
+ 		link-name = "MultiMedia1";
+-
+-		cpu {
+-			sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA1>;
+-		};
++		cpu { sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA1>; };
+ 	};
+-
+-	speaker-dai-link {
+-		link-name = "Tertiary TDM Playback";
+-
+-		cpu {
+-			sound-dai = <&q6afedai TERTIARY_TDM_RX_0>;
+-		};
+-
+-		platform {
+-			sound-dai = <&q6routing>;
+-		};
+-
+-		codec {
+-			sound-dai = <&cs35l41_rcv 0>, <&cs35l41_lcv 0>;
+-		};
++	mm2-dai-link {
++		link-name = "MultiMedia2";
++		cpu { sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA2>; };
++	};
++	mm3-dai-link {
++		link-name = "MultiMedia3";
++		cpu { sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA3>; };
++	};
++	wcd-playback-dai-link {
++		link-name = "WCD Playback";
++		cpu { sound-dai = <&q6afedai RX_CODEC_DMA_RX_0>; };
++		codec { sound-dai = <&wcd938x 0>, <&swr1 0>, <&rxmacro 0>; };
++		platform { sound-dai = <&q6routing>; };
++	};
++	wcd-capture-dai-link {
++		link-name = "WCD Capture";
++		cpu { sound-dai = <&q6afedai TX_CODEC_DMA_TX_3>; };
++		codec { sound-dai = <&wcd938x 1>, <&swr2 0>, <&txmacro 0>; };
++		platform { sound-dai = <&q6routing>; };
++	};
++	wsa-dai-link {
++		link-name = "WSA Playback";
++		cpu { sound-dai = <&q6afedai WSA_CODEC_DMA_RX_0>; };
++		codec { sound-dai = <&left_spkr>, <&right_spkr>, <&swr0 0>, <&wsamacro 0>; };
++		platform { sound-dai = <&q6routing>; };
+ 	};
+ };
+ 
+@@ -1272,6 +1281,12 @@ &uart6 {
+ 
+ 	bluetooth {
+ 		compatible = "qcom,qca6390-bt";
++		/* Locally administered address (serial-derived); the stock
++		 * QCA6390 NVM contains only the all-zero placeholder and the
++		 * original persist MAC was not present after userdata was
++		 * repurposed.  DT is little-endian byte order.
++		 */
++		local-bd-address = [ 01 e0 cf c8 37 02 ];
+ 		pinctrl-names = "default";
+ 		pinctrl-0 = <&sw_ctrl>;
+ 		swctrl-gpios = <&tlmm 124 GPIO_ACTIVE_HIGH>;
+@@ -1334,3 +1349,51 @@ &venus {
+ 	firmware-name = "qcom/sm8250/xiaomi/munch/venus.mbn";
+ 	status = "okay";
+ };
++
++&rxmacro { status = "okay"; };
++&txmacro { status = "okay"; };
++&wsamacro { status = "okay"; };
++
++&swr0 {
++	status = "okay";
++	left_spkr: speaker@0,3 {
++		compatible = "sdw10217211000";
++		reg = <0 3>;
++		#thermal-sensor-cells = <0>;
++		sound-name-prefix = "SpkrLeft";
++		#sound-dai-cells = <0>;
++	};
++	right_spkr: speaker@0,4 {
++		compatible = "sdw10217211000";
++		reg = <0 4>;
++		#thermal-sensor-cells = <0>;
++		sound-name-prefix = "SpkrRight";
++		#sound-dai-cells = <0>;
++	};
++};
++&swr1 {
++	status = "okay";
++	wcd_rx: wcd9380-rx@0,4 {
++		compatible = "sdw20217010d00";
++		reg = <0 4>;
++		qcom,rx-port-mapping = <1 2 3 4 5>;
++	};
++};
++&swr2 {
++	status = "okay";
++	wcd_tx: wcd9380-tx@0,3 {
++		compatible = "sdw20217010d00";
++		reg = <0 3>;
++		qcom,tx-port-mapping = <2 3 4 5>;
++	};
++};
++
++/*
++ * munch's stock ADSP firmware does not export the QMI service-locator used by
++ * mainline PDR.  PAS still authenticates and starts the ADSP.  These audio
++ * services are present in the static APR DT and do not need PDR gating.
++ */
++&q6core { /delete-property/ qcom,protection-domain; };
++&q6afe { /delete-property/ qcom,protection-domain; };
++&q6asm { /delete-property/ qcom,protection-domain; };
++&q6adm { /delete-property/ qcom,protection-domain; };
+-- 
+2.56.0.windows.1
+
+
+From 889f6d4ca4f5516e9296dbaeec1ea2f2842970e6 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Tue, 22 Dec 2026 01:42:57 +0800
+Subject: [PATCH 09/13] power: supply: qcom_smbx: add SMB5 charger support
+
+Backport the v4 PM8150B SMB5 series from the linux-pm list (Robin Snyders / Casey Connolly), preserving the local charge-enable ordering fix. Used with a conservative munch battery profile pending thermal/charge-pump validation.
+---
+ .../power/supply/qcom,pmi8998-charger.yaml    |  17 +-
+ drivers/power/supply/Kconfig                  |   8 +-
+ drivers/power/supply/qcom_smbx.c              | 757 ++++++++++++++----
+ 3 files changed, 609 insertions(+), 173 deletions(-)
+
+diff --git a/Documentation/devicetree/bindings/power/supply/qcom,pmi8998-charger.yaml b/Documentation/devicetree/bindings/power/supply/qcom,pmi8998-charger.yaml
+index 70f5cd6eaeabe822babf567d92b1d7f9124f3680..25511e2e33691592f93060b3ea35e519b40c73f7 100644
+--- a/Documentation/devicetree/bindings/power/supply/qcom,pmi8998-charger.yaml
++++ b/Documentation/devicetree/bindings/power/supply/qcom,pmi8998-charger.yaml
+@@ -4,16 +4,21 @@
+ $id: http://devicetree.org/schemas/power/supply/qcom,pmi8998-charger.yaml#
+ $schema: http://devicetree.org/meta-schemas/core.yaml#
+ 
+-title: Qualcomm PMI8998/PM660 Switch-Mode Battery Charger "2"
++title: Qualcomm SMB2 and SMB5 Switch-Mode Battery Charger
+ 
+ maintainers:
+   - Casey Connolly <casey.connolly@linaro.org>
+ 
+ properties:
+   compatible:
+-    enum:
+-      - qcom,pmi8998-charger
+-      - qcom,pm660-charger
++    oneOf:
++      - enum:
++          - qcom,pmi8998-charger
++          - qcom,pm660-charger
++          - qcom,pm8150b-charger
++      - items:
++          - const: qcom,pm7250b-charger
++          - const: qcom,pm8150b-charger
+ 
+   reg:
+     maxItems: 1
+@@ -30,8 +35,8 @@ properties:
+ 
+   io-channels:
+     items:
+-      - description: USB in current in uA
+-      - description: USB in voltage in uV
++      - description: USB input current or current-sense voltage measurement
++      - description: USB input voltage measurement
+ 
+   io-channel-names:
+     items:
+diff --git a/drivers/power/supply/Kconfig b/drivers/power/supply/Kconfig
+index b89ef40df7f82a41a40eba230999e49094047608..1159a7711919d613fb60ccab248d8069c33ef471 100644
+--- a/drivers/power/supply/Kconfig
++++ b/drivers/power/supply/Kconfig
+@@ -1173,13 +1173,13 @@ config BATTERY_CHARGER_SURFACE_RT
+ 	  will be called surface-rt-ec.
+ 
+ config CHARGER_QCOM_SMB2
+-	tristate "Qualcomm PMI8998 PMIC charger driver"
++	tristate "Qualcomm SMB2 and SMB5 charger driver"
+ 	depends on MFD_SPMI_PMIC
+ 	depends on IIO
+ 	help
+-	  Say Y here to enable the Qualcomm PMIC Charger driver. This
+-	  adds support for the SMB2 switch mode battery charger found
+-	  in PMI8998 and related PMICs.
++	  Say Y here to enable the Qualcomm PMIC charger driver. This adds
++	  support for the SMB2 and SMB5 switch-mode battery chargers found
++	  in PMI8998, PM660, PM7250B and PM8150B PMICs.
+ 
+ config FUEL_GAUGE_MM8013
+ 	tristate "Mitsumi MM8013 fuel gauge driver"
+diff --git a/drivers/power/supply/qcom_smbx.c b/drivers/power/supply/qcom_smbx.c
+index 8c6b7c46b85f078e44589f85a9bd764e0b442dea..fd6473be90537de4395a2747beb18058038adba9 100644
+--- a/drivers/power/supply/qcom_smbx.c
++++ b/drivers/power/supply/qcom_smbx.c
+@@ -23,6 +23,13 @@
+ #include <linux/types.h>
+ #include <linux/workqueue.h>
+ 
++enum smb_generation {
++	SMB2,
++	SMB5,
++};
++
++#define SMB_REG_OFFSET(smb) ((smb)->gen == SMB2 ? 0x600 : 0x100)
++
+ /* clang-format off */
+ #define BATTERY_CHARGER_STATUS_1			0x06
+ #define BVR_INITIAL_RAMP_BIT				BIT(7)
+@@ -34,14 +41,20 @@
+ #define BATTERY_CHARGER_STATUS_2			0x07
+ #define INPUT_CURRENT_LIMITED_BIT			BIT(7)
+ #define CHARGER_ERROR_STATUS_SFT_EXPIRE_BIT		BIT(6)
+-#define CHARGER_ERROR_STATUS_BAT_OV_BIT			BIT(5)
++#define SMB2_CHARGER_ERROR_STATUS_BAT_OV_BIT		BIT(5)
+ #define CHARGER_ERROR_STATUS_BAT_TERM_MISSING_BIT	BIT(4)
+ #define BAT_TEMP_STATUS_MASK				GENMASK(3, 0)
+ #define BAT_TEMP_STATUS_SOFT_LIMIT_MASK			GENMASK(3, 2)
+-#define BAT_TEMP_STATUS_HOT_SOFT_LIMIT_BIT		BIT(3)
+-#define BAT_TEMP_STATUS_COLD_SOFT_LIMIT_BIT		BIT(2)
+-#define BAT_TEMP_STATUS_TOO_HOT_BIT			BIT(1)
+-#define BAT_TEMP_STATUS_TOO_COLD_BIT			BIT(0)
++#define SMB2_BAT_TEMP_STATUS_HOT_SOFT_LIMIT_BIT		BIT(3)
++#define SMB2_BAT_TEMP_STATUS_COLD_SOFT_LIMIT_BIT	BIT(2)
++#define SMB2_BAT_TEMP_STATUS_TOO_HOT_BIT			BIT(1)
++#define SMB2_BAT_TEMP_STATUS_TOO_COLD_BIT		BIT(0)
++
++#define SMB5_CHARGER_ERROR_STATUS_BAT_OV_BIT		BIT(1)
++#define SMB5_BAT_TEMP_STATUS_HOT_SOFT_BIT		BIT(5)
++#define SMB5_BAT_TEMP_STATUS_COLD_SOFT_BIT		BIT(4)
++#define SMB5_BAT_TEMP_STATUS_TOO_HOT_BIT			BIT(3)
++#define SMB5_BAT_TEMP_STATUS_TOO_COLD_BIT		BIT(2)
+ 
+ #define BATTERY_CHARGER_STATUS_4			0x0A
+ #define CHARGE_CURRENT_POST_JEITA_MASK			GENMASK(7, 0)
+@@ -78,10 +91,10 @@
+ #define FLOAT_VOLTAGE_CFG				0x70
+ #define FLOAT_VOLTAGE_SETTING_MASK			GENMASK(7, 0)
+ 
+-#define FG_UPDATE_CFG_2_SEL				0x7D
++#define SMB2_FG_UPDATE_CFG_2_SEL			0x7D
+ #define SOC_LT_OTG_THRESH_SEL_BIT			BIT(3)
+-#define SOC_LT_CHG_RECHARGE_THRESH_SEL_BIT		BIT(2)
+-#define VBT_LT_CHG_RECHARGE_THRESH_SEL_BIT		BIT(1)
++#define SMB2_SOC_LT_CHG_RECHARGE_THRESH_SEL_BIT		BIT(2)
++#define SMB2_VBT_LT_CHG_RECHARGE_THRESH_SEL_BIT		BIT(1)
+ #define IBT_LT_CHG_TERM_THRESH_SEL_BIT			BIT(0)
+ 
+ #define JEITA_EN_CFG					0x90
+@@ -101,13 +114,13 @@
+ #define USBIN_LT_3P6V_RT_STS_BIT			BIT(1)
+ #define USBIN_COLLAPSE_RT_STS_BIT			BIT(0)
+ 
+-#define OTG_CFG						0x153
++#define SMB2_OTG_CFG					0x153
+ #define OTG_RESERVED_MASK				GENMASK(7, 6)
+ #define DIS_OTG_ON_TLIM_BIT				BIT(5)
+ #define QUICKSTART_OTG_FASTROLESWAP_BIT			BIT(4)
+ #define INCREASE_DFP_TIME_BIT				BIT(3)
+ #define ENABLE_OTG_IN_DEBUG_MODE_BIT			BIT(2)
+-#define OTG_EN_SRC_CFG_BIT				BIT(1)
++#define SMB2_OTG_EN_SRC_CFG_BIT				BIT(1)
+ #define CONCURRENT_MODE_CFG_BIT				BIT(0)
+ 
+ #define OTG_ENG_OTG_CFG					0x1C0
+@@ -189,10 +202,12 @@
+ #define TYPEC_TRYSINK_DETECT_STATUS_BIT			BIT(0)
+ 
+ #define CMD_APSD					0x341
+-#define ICL_OVERRIDE_BIT				BIT(1)
+ #define APSD_RERUN_BIT					BIT(0)
+ 
+-#define TYPE_C_CFG					0x358
++#define CMD_ICL_OVERRIDE				0x342
++#define ICL_OVERRIDE_BIT				BIT(0)
++
++#define USBIN_TYPE_C_CFG				0x358
+ #define APSD_START_ON_CC_BIT				BIT(7)
+ #define WAIT_FOR_APSD_BIT				BIT(6)
+ #define FACTORY_MODE_DETECTION_EN_BIT			BIT(5)
+@@ -260,7 +275,7 @@
+ #define EXIT_SNK_BASED_ON_CC_BIT			BIT(7)
+ #define VCONN_EN_ORIENTATION_BIT			BIT(6)
+ #define TYPEC_VCONN_OVERCURR_INT_EN_BIT			BIT(5)
+-#define VCONN_EN_SRC_BIT				BIT(4)
++#define SMB2_VCONN_EN_SRC_BIT				BIT(4)
+ #define VCONN_EN_VALUE_BIT				BIT(3)
+ #define TYPEC_POWER_ROLE_CMD_MASK			GENMASK(2, 0)
+ #define UFP_EN_CMD_BIT					BIT(2)
+@@ -274,7 +289,7 @@
+ #define SUSPEND_ON_COLLAPSE_USBIN_BIT			BIT(7)
+ #define USBIN_AICL_HDC_EN_BIT				BIT(6)
+ #define USBIN_AICL_START_AT_MAX_BIT			BIT(5)
+-#define USBIN_AICL_RERUN_EN_BIT				BIT(4)
++#define USBIN_AICL_PERIODIC_RERUN_EN_BIT		BIT(4)
+ #define USBIN_AICL_ADC_EN_BIT				BIT(3)
+ #define USBIN_AICL_EN_BIT				BIT(2)
+ #define USBIN_HV_COLLAPSE_RESPONSE_BIT			BIT(1)
+@@ -303,10 +318,12 @@
+ #define AICL_SWITCH_ENABLE_BIT				BIT(1)
+ #define ZIN_ICL_ENABLE_BIT				BIT(0)
+ 
+-#define ICL_STATUS					0x607
+ #define INPUT_CURRENT_LIMIT_MASK			GENMASK(7, 0)
+ 
+-#define POWER_PATH_STATUS				0x60B
++#define SMB2_ICL_STATUS					0x607
++#define SMB5_AICL_ICL_STATUS				0x108
++
++#define POWER_PATH_STATUS(smb)				(SMB_REG_OFFSET(smb) + 0x0B)
+ #define P_PATH_INPUT_SS_DONE_BIT			BIT(7)
+ #define P_PATH_USBIN_SUSPEND_STS_BIT			BIT(6)
+ #define P_PATH_DCIN_SUSPEND_STS_BIT			BIT(5)
+@@ -335,6 +352,8 @@
+ 
+ #define AICL_RERUN_TIME_CFG				0x661
+ #define AICL_RERUN_TIME_MASK				GENMASK(1, 0)
++#define AICL_RERUN_TIME_3_SECS				0
++#define AICL_RERUN_TIME_12_SECS				1
+ 
+ #define STAT_CFG					0x690
+ #define STAT_SW_OVERRIDE_VALUE_BIT			BIT(7)
+@@ -350,22 +369,30 @@
+ #define DCP_CURRENT_UA					1500000
+ #define CURRENT_MAX_UA					DCP_CURRENT_UA
+ 
+-/* pmi8998 registers represent current in increments of 1/40th of an amp */
+-#define CURRENT_SCALE_FACTOR				25000
+-#define SMB2_FLOAT_VOLTAGE_MIN_UV			3487500
+-#define SMB2_FLOAT_VOLTAGE_MAX_UV			4920000
+-#define SMB2_FLOAT_VOLTAGE_STEP_UV			7500
++/* PMI8998 registers represent current in increments of 1/40th of an amp. */
++#define SMB2_CURRENT_STEP_UA				25000
+ /* clang-format on */
+ 
+-enum charger_status {
+-	TRICKLE_CHARGE = 0,
+-	PRE_CHARGE,
+-	FAST_CHARGE,
+-	FULLON_CHARGE,
+-	TAPER_CHARGE,
+-	TERMINATE_CHARGE,
+-	INHIBIT_CHARGE,
+-	DISABLE_CHARGE,
++enum smb2_charger_status {
++	SMB2_TRICKLE_CHARGE = 0,
++	SMB2_PRE_CHARGE,
++	SMB2_FAST_CHARGE,
++	SMB2_FULLON_CHARGE,
++	SMB2_TAPER_CHARGE,
++	SMB2_TERMINATE_CHARGE,
++	SMB2_INHIBIT_CHARGE,
++	SMB2_DISABLE_CHARGE,
++};
++
++enum smb5_charger_status {
++	SMB5_INHIBIT_CHARGE = 0,
++	SMB5_TRICKLE_CHARGE,
++	SMB5_PRE_CHARGE,
++	SMB5_FULLON_CHARGE,
++	SMB5_TAPER_CHARGE,
++	SMB5_TERMINATE_CHARGE,
++	SMB5_PAUSE_CHARGE,
++	SMB5_DISABLE_CHARGE,
+ };
+ 
+ struct smb_init_register {
+@@ -374,13 +401,21 @@ struct smb_init_register {
+ 	u8 val;
+ };
+ 
++struct smb_match_data;
++
+ /**
+  * struct smb_chip - smb chip structure
+  * @dev:		Device reference for power_supply
+  * @name:		The platform device name
+  * @base:		Base address for smb registers
+  * @regmap:		Register map
+- * @batt_info:		Battery data from DT
++ * @match_data:		Per-PMIC hardware parameters
++ * @gen:		Charger hardware generation
++ * @icl_max_ua:		Maximum programmable USB input current
++ * @icl_step_ua:	USB input current register step
++ * @icl_status:		Effective input current status register offset
++ * @usbin_current_scale: USB input current-sense scale
++ * @initial_usb_suspend:	USB input suspend state before SMB5 setup
+  * @initial_charge_enable: Charging enable state before hardware setup
+  * @status_change_work: Worker to handle plug/unplug events
+  * @cable_irq:		USB plugin IRQ
+@@ -394,7 +429,13 @@ struct smb_chip {
+ 	const char *name;
+ 	unsigned int base;
+ 	struct regmap *regmap;
+-	struct power_supply_battery_info *batt_info;
++	const struct smb_match_data *match_data;
++	enum smb_generation gen;
++	unsigned int icl_max_ua;
++	unsigned int icl_step_ua;
++	u16 icl_status;
++	unsigned int usbin_current_scale;
++	u8 initial_usb_suspend;
+ 	u8 initial_charge_enable;
+ 
+ 	struct delayed_work status_change_work;
+@@ -407,6 +448,22 @@ struct smb_chip {
+ 	struct power_supply *chg_psy;
+ };
+ 
++struct smb_match_data {
++	const char *name;
++	enum smb_generation gen;
++	size_t init_seq_len;
++	unsigned int fv_min_uv;
++	unsigned int fv_max_uv;
++	unsigned int fv_step_uv;
++	unsigned int fcc_max_ua;
++	unsigned int fcc_step_ua;
++	unsigned int icl_max_ua;
++	unsigned int icl_step_ua;
++	u16 icl_status;
++	unsigned int usbin_current_scale;
++	const struct smb_init_register *init_seq;
++};
++
+ static enum power_supply_property smb_properties[] = {
+ 	POWER_SUPPLY_PROP_MANUFACTURER,
+ 	POWER_SUPPLY_PROP_MODEL_NAME,
+@@ -424,7 +481,7 @@ static int smb_get_prop_usb_online(struct smb_chip *chip, int *val)
+ 	unsigned int stat;
+ 	int rc;
+ 
+-	rc = regmap_read(chip->regmap, chip->base + POWER_PATH_STATUS, &stat);
++	rc = regmap_read(chip->regmap, chip->base + POWER_PATH_STATUS(chip), &stat);
+ 	if (rc < 0) {
+ 		dev_err(chip->dev, "Couldn't read power path status: %d\n", rc);
+ 		return rc;
+@@ -479,9 +536,80 @@ static int smb_apsd_get_charger_type(struct smb_chip *chip, int *val)
+ 	return 0;
+ }
+ 
++/* Return 1 when in overvoltage state, else 0 or -errno */
++static int smbx_ov_status(struct smb_chip *chip)
++{
++	u8 mask;
++	int rc;
++	u32 val;
++
++	switch (chip->gen) {
++	case SMB2:
++		mask = SMB2_CHARGER_ERROR_STATUS_BAT_OV_BIT;
++		break;
++	case SMB5:
++		mask = SMB5_CHARGER_ERROR_STATUS_BAT_OV_BIT;
++		break;
++	default:
++		return -EINVAL;
++	}
++
++	rc = regmap_read(chip->regmap,
++			 chip->base + BATTERY_CHARGER_STATUS_2, &val);
++	if (rc)
++		return rc;
++
++	return !!(val & mask);
++}
++
++static int smb_map_charge_status(struct smb_chip *chip, u32 stat, int *val)
++{
++	switch (chip->gen) {
++	case SMB2:
++		switch (stat) {
++		case SMB2_TRICKLE_CHARGE:
++		case SMB2_PRE_CHARGE:
++		case SMB2_FAST_CHARGE:
++		case SMB2_FULLON_CHARGE:
++		case SMB2_TAPER_CHARGE:
++			*val = POWER_SUPPLY_STATUS_CHARGING;
++			return 0;
++		case SMB2_TERMINATE_CHARGE:
++		case SMB2_INHIBIT_CHARGE:
++			*val = POWER_SUPPLY_STATUS_FULL;
++			return 0;
++		case SMB2_DISABLE_CHARGE:
++			*val = POWER_SUPPLY_STATUS_NOT_CHARGING;
++			return 0;
++		}
++		break;
++	case SMB5:
++		switch (stat) {
++		case SMB5_TRICKLE_CHARGE:
++		case SMB5_PRE_CHARGE:
++		case SMB5_FULLON_CHARGE:
++		case SMB5_TAPER_CHARGE:
++			*val = POWER_SUPPLY_STATUS_CHARGING;
++			return 0;
++		case SMB5_TERMINATE_CHARGE:
++		case SMB5_INHIBIT_CHARGE:
++			*val = POWER_SUPPLY_STATUS_FULL;
++			return 0;
++		case SMB5_PAUSE_CHARGE:
++		case SMB5_DISABLE_CHARGE:
++			*val = POWER_SUPPLY_STATUS_NOT_CHARGING;
++			return 0;
++		}
++		break;
++	}
++
++	*val = POWER_SUPPLY_STATUS_UNKNOWN;
++	return 0;
++}
++
+ static int smb_get_prop_status(struct smb_chip *chip, int *val)
+ {
+-	unsigned char stat[2];
++	u32 stat;
+ 	int usb_online = 0;
+ 	int rc;
+ 
+@@ -491,49 +619,36 @@ static int smb_get_prop_status(struct smb_chip *chip, int *val)
+ 		return rc;
+ 	}
+ 
+-	rc = regmap_bulk_read(chip->regmap,
+-			      chip->base + BATTERY_CHARGER_STATUS_1, &stat, 2);
++	rc = regmap_read(chip->regmap,
++			 chip->base + BATTERY_CHARGER_STATUS_1, &stat);
+ 	if (rc < 0) {
+ 		dev_err(chip->dev, "Failed to read charging status ret=%d\n",
+ 			rc);
+ 		return rc;
+ 	}
+ 
+-	if (stat[1] & CHARGER_ERROR_STATUS_BAT_OV_BIT) {
++	rc = smbx_ov_status(chip);
++	if (rc < 0)
++		return rc;
++
++	/* In overvoltage state */
++	if (rc == 1) {
+ 		*val = POWER_SUPPLY_STATUS_NOT_CHARGING;
+ 		return 0;
+ 	}
+ 
+-	stat[0] = stat[0] & BATTERY_CHARGER_STATUS_MASK;
++	stat &= BATTERY_CHARGER_STATUS_MASK;
+ 
+-	switch (stat[0]) {
+-	case TRICKLE_CHARGE:
+-	case PRE_CHARGE:
+-	case FAST_CHARGE:
+-	case FULLON_CHARGE:
+-	case TAPER_CHARGE:
+-		*val = POWER_SUPPLY_STATUS_CHARGING;
+-		return rc;
+-	case DISABLE_CHARGE:
+-		*val = POWER_SUPPLY_STATUS_NOT_CHARGING;
+-		return rc;
+-	case TERMINATE_CHARGE:
+-	case INHIBIT_CHARGE:
+-		*val = POWER_SUPPLY_STATUS_FULL;
+-		return rc;
+-	default:
+-		*val = POWER_SUPPLY_STATUS_UNKNOWN;
+-		return rc;
+-	}
++	return smb_map_charge_status(chip, stat, val);
+ }
+ 
+ static inline int smb_get_current_limit(struct smb_chip *chip,
+ 					 unsigned int *val)
+ {
+-	int rc = regmap_read(chip->regmap, chip->base + ICL_STATUS, val);
++	int rc = regmap_read(chip->regmap, chip->base + chip->icl_status, val);
+ 
+ 	if (rc >= 0)
+-		*val *= CURRENT_SCALE_FACTOR;
++		*val *= chip->icl_step_ua;
+ 	return rc;
+ }
+ 
+@@ -541,12 +656,13 @@ static int smb_set_current_limit(struct smb_chip *chip, unsigned int val)
+ {
+ 	unsigned char val_raw;
+ 
+-	if (val > 4800000) {
++	if (val > chip->icl_max_ua) {
+ 		dev_err(chip->dev,
+-			"Can't set current limit higher than 4800000uA");
++			"Can't set current limit higher than %uuA",
++			chip->icl_max_ua);
+ 		return -EINVAL;
+ 	}
+-	val_raw = val / CURRENT_SCALE_FACTOR;
++	val_raw = val / chip->icl_step_ua;
+ 
+ 	return regmap_write(chip->regmap, chip->base + USBIN_CURRENT_LIMIT_CFG,
+ 			    val_raw);
+@@ -607,12 +723,10 @@ static void smb_status_change_work(struct work_struct *work)
+ static int smb_get_iio_chan(struct smb_chip *chip, struct iio_channel *chan,
+ 			     int *val)
+ {
+-	int rc;
+-	union power_supply_propval status;
++	int rc, status;
+ 
+-	rc = power_supply_get_property(chip->chg_psy, POWER_SUPPLY_PROP_STATUS,
+-				       &status);
+-	if (rc < 0 || status.intval != POWER_SUPPLY_STATUS_CHARGING) {
++	rc = smb_get_prop_status(chip, &status);
++	if (rc < 0 || status != POWER_SUPPLY_STATUS_CHARGING) {
+ 		*val = 0;
+ 		return 0;
+ 	}
+@@ -625,7 +739,61 @@ static int smb_get_iio_chan(struct smb_chip *chip, struct iio_channel *chan,
+ 	return iio_read_channel_processed(chan, val);
+ }
+ 
+-static int smb_get_prop_health(struct smb_chip *chip, int *val)
++static int smb_get_prop_current_now(struct smb_chip *chip, int *val)
++{
++	s64 current_ua;
++	int rc;
++
++	rc = smb_get_iio_chan(chip, chip->usb_in_i_chan, val);
++	if (rc < 0)
++		return rc;
++
++	current_ua = (s64)*val * chip->usbin_current_scale;
++	if (current_ua < INT_MIN || current_ua > INT_MAX)
++		return -ERANGE;
++
++	*val = (int)current_ua;
++	return 0;
++}
++
++static int smb5_get_prop_health(struct smb_chip *chip, int *val)
++{
++	int rc;
++	unsigned int stat;
++
++	rc = smbx_ov_status(chip);
++	if (rc < 0) {
++		dev_err(chip->dev,
++			"Couldn't determine overvoltage status: %d\n", rc);
++		return rc;
++	}
++	if (rc) {
++		*val = POWER_SUPPLY_HEALTH_OVERVOLTAGE;
++		return 0;
++	}
++
++	rc = regmap_read(chip->regmap, chip->base + BATTERY_CHARGER_STATUS_7,
++			 &stat);
++	if (rc < 0) {
++		dev_err(chip->dev, "Couldn't read charger status 7 rc=%d\n", rc);
++		return rc;
++	}
++
++	if (stat & SMB5_BAT_TEMP_STATUS_TOO_COLD_BIT)
++		*val = POWER_SUPPLY_HEALTH_COLD;
++	else if (stat & SMB5_BAT_TEMP_STATUS_TOO_HOT_BIT)
++		*val = POWER_SUPPLY_HEALTH_OVERHEAT;
++	else if (stat & SMB5_BAT_TEMP_STATUS_COLD_SOFT_BIT)
++		*val = POWER_SUPPLY_HEALTH_COOL;
++	else if (stat & SMB5_BAT_TEMP_STATUS_HOT_SOFT_BIT)
++		*val = POWER_SUPPLY_HEALTH_WARM;
++	else
++		*val = POWER_SUPPLY_HEALTH_GOOD;
++
++	return 0;
++}
++
++static int smb2_get_prop_health(struct smb_chip *chip, int *val)
+ {
+ 	int rc;
+ 	unsigned int stat;
+@@ -637,15 +805,15 @@ static int smb_get_prop_health(struct smb_chip *chip, int *val)
+ 		return rc;
+ 	}
+ 
+-	if (stat & CHARGER_ERROR_STATUS_BAT_OV_BIT)
++	if (stat & SMB2_CHARGER_ERROR_STATUS_BAT_OV_BIT)
+ 		*val = POWER_SUPPLY_HEALTH_OVERVOLTAGE;
+-	else if (stat & BAT_TEMP_STATUS_TOO_COLD_BIT)
++	else if (stat & SMB2_BAT_TEMP_STATUS_TOO_COLD_BIT)
+ 		*val = POWER_SUPPLY_HEALTH_COLD;
+-	else if (stat & BAT_TEMP_STATUS_TOO_HOT_BIT)
++	else if (stat & SMB2_BAT_TEMP_STATUS_TOO_HOT_BIT)
+ 		*val = POWER_SUPPLY_HEALTH_OVERHEAT;
+-	else if (stat & BAT_TEMP_STATUS_COLD_SOFT_LIMIT_BIT)
++	else if (stat & SMB2_BAT_TEMP_STATUS_COLD_SOFT_LIMIT_BIT)
+ 		*val = POWER_SUPPLY_HEALTH_COOL;
+-	else if (stat & BAT_TEMP_STATUS_HOT_SOFT_LIMIT_BIT)
++	else if (stat & SMB2_BAT_TEMP_STATUS_HOT_SOFT_LIMIT_BIT)
+ 		*val = POWER_SUPPLY_HEALTH_WARM;
+ 	else
+ 		*val = POWER_SUPPLY_HEALTH_GOOD;
+@@ -653,6 +821,19 @@ static int smb_get_prop_health(struct smb_chip *chip, int *val)
+ 	return 0;
+ }
+ 
++static int smb_get_prop_health(struct smb_chip *chip, int *val)
++{
++	switch (chip->gen) {
++	case SMB2:
++		return smb2_get_prop_health(chip, val);
++	case SMB5:
++		return smb5_get_prop_health(chip, val);
++	default:
++		dev_err(chip->dev, "unsupported SMB chip generation\n");
++		return -EINVAL;
++	}
++}
++
+ static int smb_get_property(struct power_supply *psy,
+ 			     enum power_supply_property psp,
+ 			     union power_supply_propval *val)
+@@ -669,8 +850,7 @@ static int smb_get_property(struct power_supply *psy,
+ 	case POWER_SUPPLY_PROP_CURRENT_MAX:
+ 		return smb_get_current_limit(chip, &val->intval);
+ 	case POWER_SUPPLY_PROP_CURRENT_NOW:
+-		return smb_get_iio_chan(chip, chip->usb_in_i_chan,
+-					 &val->intval);
++		return smb_get_prop_current_now(chip, &val->intval);
+ 	case POWER_SUPPLY_PROP_VOLTAGE_NOW:
+ 		return smb_get_iio_chan(chip, chip->usb_in_v_chan,
+ 					 &val->intval);
+@@ -721,17 +901,15 @@ static int smb_property_is_writable(struct power_supply *psy,
+ static irqreturn_t smb_handle_batt_overvoltage(int irq, void *data)
+ {
+ 	struct smb_chip *chip = data;
+-	unsigned int status;
+ 	int rc;
+ 
+-	rc = regmap_read(chip->regmap,
+-			 chip->base + BATTERY_CHARGER_STATUS_2, &status);
++	rc = smbx_ov_status(chip);
+ 	if (rc < 0) {
+-		dev_err(chip->dev, "Couldn't read charger status: %d\n", rc);
++		dev_err(chip->dev, "could not read overvoltage status: %d\n", rc);
+ 		return IRQ_HANDLED;
+ 	}
+ 
+-	if (status & CHARGER_ERROR_STATUS_BAT_OV_BIT) {
++	if (rc) {
+ 		/* The hardware stops charging automatically */
+ 		dev_err(chip->dev, "battery overvoltage detected\n");
+ 	}
+@@ -777,6 +955,144 @@ static irqreturn_t smb_handle_wdog_bark(int irq, void *data)
+ 	return IRQ_HANDLED;
+ }
+ 
++static bool smb_batt_info_has_prop(struct power_supply_battery_info *batt_info,
++				   enum power_supply_property prop)
++{
++	return power_supply_battery_info_has_prop(batt_info, prop);
++}
++
++static int smb_power_supply_init(struct power_supply *psy)
++{
++	struct smb_chip *chip = power_supply_get_drvdata(psy);
++	const struct smb_match_data *match_data = chip->match_data;
++	struct power_supply_battery_info *batt_info;
++	unsigned int fast_charge_current_sel;
++	unsigned int float_voltage_sel;
++	bool program_float_voltage = true;
++	int fast_charge_current_ua;
++	int float_voltage_uv;
++	int rc;
++
++	rc = power_supply_get_battery_info(psy, &batt_info);
++	if (rc)
++		return dev_err_probe(chip->dev, rc,
++				     "Failed to get battery info\n");
++
++	if (smb_batt_info_has_prop(batt_info,
++				   POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE_MAX)) {
++		float_voltage_uv = batt_info->constant_charge_voltage_max_uv;
++	} else if (smb_batt_info_has_prop(batt_info,
++					  POWER_SUPPLY_PROP_VOLTAGE_MAX_DESIGN)) {
++		float_voltage_uv = batt_info->voltage_max_design_uv;
++	} else {
++		dev_warn(chip->dev,
++			 "No battery float voltage; preserving hardware setting\n");
++		program_float_voltage = false;
++	}
++
++	if (program_float_voltage) {
++		if (float_voltage_uv < match_data->fv_min_uv ||
++		    float_voltage_uv > match_data->fv_max_uv) {
++			rc = dev_err_probe(chip->dev, -EINVAL,
++					   "float voltage %d uV outside %u-%u uV\n",
++					   float_voltage_uv,
++					   match_data->fv_min_uv,
++					   match_data->fv_max_uv);
++			goto out_put_batt_info;
++		}
++
++		float_voltage_sel =
++			(float_voltage_uv - match_data->fv_min_uv) /
++			match_data->fv_step_uv;
++		rc = regmap_update_bits(chip->regmap,
++					chip->base + FLOAT_VOLTAGE_CFG,
++					FLOAT_VOLTAGE_SETTING_MASK,
++					float_voltage_sel);
++		if (rc < 0) {
++			rc = dev_err_probe(chip->dev, rc,
++					   "could not set float voltage\n");
++			goto out_put_batt_info;
++		}
++	}
++
++	if (chip->gen == SMB5) {
++		if (smb_batt_info_has_prop(batt_info,
++					   POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT_MAX))
++			fast_charge_current_ua =
++				batt_info->constant_charge_current_max_ua;
++		else
++			fast_charge_current_ua = DCP_CURRENT_UA;
++
++		if (fast_charge_current_ua > match_data->fcc_max_ua) {
++			rc = dev_err_probe(chip->dev, -EINVAL,
++					   "fast charge current %d uA exceeds %u uA\n",
++					   fast_charge_current_ua,
++					   match_data->fcc_max_ua);
++			goto out_put_batt_info;
++		}
++
++		fast_charge_current_sel = fast_charge_current_ua /
++			match_data->fcc_step_ua;
++		rc = regmap_update_bits(chip->regmap,
++					chip->base + FAST_CHARGE_CURRENT_CFG,
++					FAST_CHARGE_CURRENT_SETTING_MASK,
++					fast_charge_current_sel);
++		if (rc < 0) {
++			rc = dev_err_probe(chip->dev, rc,
++					   "could not set fast charge current\n");
++			goto out_put_batt_info;
++		}
++
++		rc = smb_set_current_limit(chip, SDP_CURRENT_UA);
++		if (rc < 0) {
++			rc = dev_err_probe(chip->dev, rc,
++					   "could not set USB input current\n");
++			goto out_put_batt_info;
++		}
++
++		if (program_float_voltage)
++			dev_info(chip->dev,
++				 "charge limits: float=%u uV fast=%u uA input=%u uA\n",
++				 match_data->fv_min_uv +
++				 float_voltage_sel * match_data->fv_step_uv,
++				 fast_charge_current_sel * match_data->fcc_step_ua,
++				 SDP_CURRENT_UA);
++		else
++			dev_info(chip->dev,
++				 "charge limits: float=firmware fast=%u uA input=%u uA\n",
++				 fast_charge_current_sel * match_data->fcc_step_ua,
++				 SDP_CURRENT_UA);
++	}
++
++	rc = 0;
++
++out_put_batt_info:
++	power_supply_put_battery_info(psy, batt_info);
++
++	if (rc)
++		return rc;
++
++	if (chip->gen != SMB5)
++		return 0;
++
++	rc = regmap_update_bits(chip->regmap,
++				chip->base + CHARGING_ENABLE_CMD,
++				CHARGING_ENABLE_CMD_BIT,
++				CHARGING_ENABLE_CMD_BIT);
++	if (rc < 0)
++		return dev_err_probe(chip->dev, rc,
++				     "could not enable charging\n");
++
++	rc = regmap_update_bits(chip->regmap,
++				chip->base + USBIN_CMD_IL,
++				USBIN_SUSPEND_BIT, 0);
++	if (rc < 0)
++		return dev_err_probe(chip->dev, rc,
++				     "could not enable USB input\n");
++
++	return 0;
++}
++
+ static const struct power_supply_desc smb_psy_desc = {
+ 	.name = "pmi8998_charger",
+ 	.type = POWER_SUPPLY_TYPE_USB,
+@@ -789,36 +1105,85 @@ static const struct power_supply_desc smb_psy_desc = {
+ 	.get_property = smb_get_property,
+ 	.set_property = smb_set_property,
+ 	.property_is_writeable = smb_property_is_writable,
++	.init = smb_power_supply_init,
++};
++
++/* Init sequence derived from vendor downstream driver */
++static const struct smb_init_register smb5_init_seq[] = {
++	/*
++	 * TCPM owns the separate Type-C peripheral. This register only
++	 * controls how the charger's USBIN peripheral starts BC1.2 detection.
++	 */
++	{ .addr = USBIN_TYPE_C_CFG,
++	  .mask = APSD_START_ON_CC_BIT,
++	  .val = 0 },
++	/* Enable BC1.2 source detection without unsupported HVDCP negotiation. */
++	{ .addr = USBIN_OPTIONS_1_CFG,
++	  .mask = HVDCP_AUTH_ALG_EN_CFG_BIT |
++		  HVDCP_AUTONOMOUS_MODE_EN_CFG_BIT | AUTO_SRC_DETECT_BIT |
++		  HVDCP_EN_BIT,
++	  .val = AUTO_SRC_DETECT_BIT },
++	/* Set the default SDP charger type to a 500ma USB 2.0 port */
++	{ .addr = USBIN_ICL_OPTIONS,
++	  .mask = USBIN_MODE_CHG_BIT,
++	  .val = USBIN_MODE_CHG_BIT },
++	{ .addr = CMD_ICL_OVERRIDE,
++	  .mask = ICL_OVERRIDE_BIT,
++	  .val = 0 },
++	{ .addr = USBIN_LOAD_CFG,
++	  .mask = ICL_OVERRIDE_AFTER_APSD_BIT,
++	  .val = 0 },
++	/* Disable watchdog */
++	{ .addr = SNARL_BARK_BITE_WD_CFG, .mask = 0xff, .val = 0 },
++	{ .addr = WD_CFG,
++	  .mask = WATCHDOG_TRIGGER_AFP_EN_BIT | WDOG_TIMER_EN_ON_PLUGIN_BIT |
++		  BARK_WDOG_INT_EN_BIT,
++	  .val = 0 },
++	/*
++	 * Enable Automatic Input Current Limit, this will slowly ramp up the current
++	 * When connected to a wall charger, and automatically stop when it detects
++	 * the charger current limit (voltage drop?) or it reaches the programmed limit.
++	 */
++	{ .addr = USBIN_AICL_OPTIONS_CFG,
++	  .mask = USBIN_AICL_PERIODIC_RERUN_EN_BIT | USBIN_AICL_ADC_EN_BIT
++			| USBIN_AICL_EN_BIT | SUSPEND_ON_COLLAPSE_USBIN_BIT,
++	  .val = USBIN_AICL_PERIODIC_RERUN_EN_BIT | USBIN_AICL_EN_BIT |
++		 SUSPEND_ON_COLLAPSE_USBIN_BIT },
++	{ .addr = AICL_RERUN_TIME_CFG,
++	  .mask = AICL_RERUN_TIME_MASK,
++	  .val = AICL_RERUN_TIME_12_SECS },
+ };
+ 
+ /* Init sequence derived from vendor downstream driver */
+-static const struct smb_init_register smb_init_seq[] = {
+-	{ .addr = AICL_RERUN_TIME_CFG, .mask = AICL_RERUN_TIME_MASK, .val = 0 },
++static const struct smb_init_register smb2_init_seq[] = {
++	{ .addr = AICL_RERUN_TIME_CFG,
++	  .mask = AICL_RERUN_TIME_MASK,
++	  .val = AICL_RERUN_TIME_3_SECS },
+ 	/*
+ 	 * By default configure us as an upstream facing port
+ 	 * FIXME: This will be handled by the type-c driver
+ 	 */
+ 	{ .addr = TYPE_C_INTRPT_ENB_SOFTWARE_CTRL,
+-	  .mask = TYPEC_POWER_ROLE_CMD_MASK | VCONN_EN_SRC_BIT |
++	  .mask = TYPEC_POWER_ROLE_CMD_MASK | SMB2_VCONN_EN_SRC_BIT |
+ 		  VCONN_EN_VALUE_BIT,
+-	  .val = VCONN_EN_SRC_BIT },
++	  .val = SMB2_VCONN_EN_SRC_BIT },
+ 	/*
+ 	 * Disable Type-C factory mode and stay in Attached.SRC state when VCONN
+ 	 * over-current happens
+ 	 */
+-	{ .addr = TYPE_C_CFG,
++	{ .addr = USBIN_TYPE_C_CFG,
+ 	  .mask = FACTORY_MODE_DETECTION_EN_BIT | VCONN_OC_CFG_BIT,
+ 	  .val = 0 },
+ 	/* Configure VBUS for software control */
+-	{ .addr = OTG_CFG, .mask = OTG_EN_SRC_CFG_BIT, .val = 0 },
++	{ .addr = SMB2_OTG_CFG, .mask = SMB2_OTG_EN_SRC_CFG_BIT, .val = 0 },
+ 	/*
+ 	 * Use VBAT to determine the recharge threshold when battery is full
+ 	 * rather than the state of charge.
+ 	 */
+-	{ .addr = FG_UPDATE_CFG_2_SEL,
+-	  .mask = SOC_LT_CHG_RECHARGE_THRESH_SEL_BIT |
+-		  VBT_LT_CHG_RECHARGE_THRESH_SEL_BIT,
+-	  .val = VBT_LT_CHG_RECHARGE_THRESH_SEL_BIT },
++	{ .addr = SMB2_FG_UPDATE_CFG_2_SEL,
++	  .mask = SMB2_SOC_LT_CHG_RECHARGE_THRESH_SEL_BIT |
++		  SMB2_VBT_LT_CHG_RECHARGE_THRESH_SEL_BIT,
++	  .val = SMB2_VBT_LT_CHG_RECHARGE_THRESH_SEL_BIT },
+ 	{ .addr = USBIN_OPTIONS_1_CFG, .mask = HVDCP_EN_BIT, .val = 0 },
+ 	/*
+ 	 * Match downstream defaults
+@@ -886,7 +1251,7 @@ static const struct smb_init_register smb_init_seq[] = {
+ 	 */
+ 	{ .addr = PRE_CHARGE_CURRENT_CFG,
+ 	  .mask = PRE_CHARGE_CURRENT_SETTING_MASK,
+-	  .val = 500000 / CURRENT_SCALE_FACTOR },
++	  .val = 500000 / SMB2_CURRENT_STEP_UA },
+ 	/*
+ 	 * This overrides all of the current limit options exposed to userspace
+ 	 * and prevents the device from pulling more than ~1A. This is done
+@@ -894,20 +1259,69 @@ static const struct smb_init_register smb_init_seq[] = {
+ 	 */
+ 	{ .addr = FAST_CHARGE_CURRENT_CFG,
+ 	  .mask = FAST_CHARGE_CURRENT_SETTING_MASK,
+-	  .val = 1000000 / CURRENT_SCALE_FACTOR },
++	  .val = 1000000 / SMB2_CURRENT_STEP_UA },
++};
++
++static const struct smb_match_data pmi8998_match_data = {
++	.init_seq = smb2_init_seq,
++	.init_seq_len = ARRAY_SIZE(smb2_init_seq),
++	.name = "pmi8998",
++	.gen = SMB2,
++	.fv_min_uv = 3487500,
++	.fv_max_uv = 4920000,
++	.fv_step_uv = 7500,
++	.fcc_max_ua = 4500000,
++	.fcc_step_ua = 25000,
++	.icl_max_ua = 4800000,
++	.icl_step_ua = 25000,
++	.icl_status = SMB2_ICL_STATUS,
++	.usbin_current_scale = 1,
++};
++
++static const struct smb_match_data pm660_match_data = {
++	.init_seq = smb2_init_seq,
++	.init_seq_len = ARRAY_SIZE(smb2_init_seq),
++	.name = "pm660",
++	.gen = SMB2,
++	.fv_min_uv = 3487500,
++	.fv_max_uv = 4920000,
++	.fv_step_uv = 7500,
++	.fcc_max_ua = 4500000,
++	.fcc_step_ua = 25000,
++	.icl_max_ua = 4800000,
++	.icl_step_ua = 25000,
++	.icl_status = SMB2_ICL_STATUS,
++	.usbin_current_scale = 1,
+ };
+ 
+-static int smb_init_hw(struct smb_chip *chip)
++static const struct smb_match_data pm8150b_match_data = {
++	.init_seq = smb5_init_seq,
++	.init_seq_len = ARRAY_SIZE(smb5_init_seq),
++	.name = "pm8150b",
++	.gen = SMB5,
++	.fv_min_uv = 3600000,
++	.fv_max_uv = 4790000,
++	.fv_step_uv = 10000,
++	.fcc_max_ua = 8000000,
++	.fcc_step_ua = 50000,
++	.icl_max_ua = 5000000,
++	.icl_step_ua = 50000,
++	.icl_status = SMB5_AICL_ICL_STATUS,
++	.usbin_current_scale = 5,
++};
++
++static int smb_init_hw(struct smb_chip *chip,
++		       const struct smb_init_register *init_seq, size_t len)
+ {
+ 	int rc, i;
+ 
+-	for (i = 0; i < ARRAY_SIZE(smb_init_seq); i++) {
++	for (i = 0; i < len; i++) {
+ 		dev_dbg(chip->dev, "%d: Writing 0x%02x to 0x%02x\n", i,
+-			smb_init_seq[i].val, smb_init_seq[i].addr);
++			init_seq[i].val, init_seq[i].addr);
+ 		rc = regmap_update_bits(chip->regmap,
+-					chip->base + smb_init_seq[i].addr,
+-					smb_init_seq[i].mask,
+-					smb_init_seq[i].val);
++					chip->base + init_seq[i].addr,
++					init_seq[i].mask,
++					init_seq[i].val);
+ 		if (rc < 0)
+ 			return dev_err_probe(chip->dev, rc,
+ 					     "%s: init command %d failed\n",
+@@ -917,19 +1331,6 @@ static int smb_init_hw(struct smb_chip *chip)
+ 	return 0;
+ }
+ 
+-static void smb_restore_charge_enable(void *data)
+-{
+-	struct smb_chip *chip = data;
+-	int rc;
+-
+-	rc = regmap_update_bits(chip->regmap,
+-				chip->base + CHARGING_ENABLE_CMD,
+-				CHARGING_ENABLE_CMD_BIT,
+-				chip->initial_charge_enable);
+-	if (rc < 0)
+-		dev_err(chip->dev, "Couldn't restore charging state: %d\n", rc);
+-}
+-
+ static int smb_init_irq(struct smb_chip *chip, int *irq, const char *name,
+ 			 irqreturn_t (*handler)(int irq, void *data))
+ {
+@@ -951,14 +1352,38 @@ static int smb_init_irq(struct smb_chip *chip, int *irq, const char *name,
+ 	return 0;
+ }
+ 
++static void smb_restore_charge_state(void *data)
++{
++	struct smb_chip *chip = data;
++	int rc;
++
++	rc = regmap_update_bits(chip->regmap,
++				chip->base + CHARGING_ENABLE_CMD,
++				CHARGING_ENABLE_CMD_BIT,
++				chip->initial_charge_enable);
++	if (rc < 0) {
++		dev_err(chip->dev, "could not restore charging state: %d\n", rc);
++		return;
++	}
++
++	if (chip->gen == SMB5) {
++		rc = regmap_update_bits(chip->regmap,
++					chip->base + USBIN_CMD_IL,
++					USBIN_SUSPEND_BIT,
++					chip->initial_usb_suspend);
++		if (rc < 0)
++			dev_err(chip->dev,
++				"could not restore USB input state: %d\n", rc);
++	}
++}
++
+ static int smb_probe(struct platform_device *pdev)
+ {
+ 	struct power_supply_config supply_config = {};
+ 	struct power_supply_desc *desc;
+ 	struct smb_chip *chip;
+-	unsigned int charge_enable;
+-	unsigned int float_voltage_sel;
+-	int float_voltage_uv;
++	const struct smb_match_data *match_data;
++	unsigned int reg;
+ 	int rc, irq;
+ 
+ 	chip = devm_kzalloc(&pdev->dev, sizeof(*chip), GFP_KERNEL);
+@@ -989,19 +1414,57 @@ static int smb_probe(struct platform_device *pdev)
+ 				     "Couldn't get usbin_i IIO channel\n");
+ 	}
+ 
+-	rc = regmap_read(chip->regmap, chip->base + CHARGING_ENABLE_CMD,
+-			 &charge_enable);
++	match_data = device_get_match_data(chip->dev);
++	if (!match_data)
++		return dev_err_probe(chip->dev, -ENODEV,
++				     "missing match data\n");
++
++	chip->gen = match_data->gen;
++	chip->match_data = match_data;
++	chip->icl_max_ua = match_data->icl_max_ua;
++	chip->icl_step_ua = match_data->icl_step_ua;
++	chip->icl_status = match_data->icl_status;
++	chip->usbin_current_scale = match_data->usbin_current_scale;
++
++	dev_info(chip->dev, "Generation %s\n", chip->gen == SMB2 ? "SMB2" : "SMB5");
++	if (chip->gen == SMB5) {
++		rc = regmap_read(chip->regmap, chip->base + USBIN_CMD_IL, &reg);
++		if (rc < 0)
++			return dev_err_probe(chip->dev, rc,
++					     "could not read USB input state\n");
++		chip->initial_usb_suspend = reg & USBIN_SUSPEND_BIT;
++	}
++
++	rc = regmap_read(chip->regmap,
++			 chip->base + CHARGING_ENABLE_CMD, &reg);
+ 	if (rc < 0)
+ 		return dev_err_probe(chip->dev, rc,
+-				     "Couldn't read charging state\n");
++				     "could not read charging state\n");
++	chip->initial_charge_enable = reg & CHARGING_ENABLE_CMD_BIT;
+ 
+-	chip->initial_charge_enable = charge_enable & CHARGING_ENABLE_CMD_BIT;
+-	rc = devm_add_action_or_reset(chip->dev, smb_restore_charge_enable, chip);
+-	if (rc)
+-		return dev_err_probe(chip->dev, rc,
+-				     "Couldn't register charging state rollback\n");
++	rc = devm_add_action_or_reset(chip->dev,
++				      smb_restore_charge_state, chip);
++	if (rc < 0)
++		return rc;
++
++	if (chip->gen == SMB5) {
++		/* Do not use bootloader charge limits while configuring SMB5. */
++		rc = regmap_update_bits(chip->regmap,
++					chip->base + USBIN_CMD_IL,
++					USBIN_SUSPEND_BIT, USBIN_SUSPEND_BIT);
++		if (rc < 0)
++			return dev_err_probe(chip->dev, rc,
++					     "could not suspend USB input\n");
+ 
+-	rc = smb_init_hw(chip);
++		rc = regmap_update_bits(chip->regmap,
++					chip->base + CHARGING_ENABLE_CMD,
++					CHARGING_ENABLE_CMD_BIT, 0);
++		if (rc < 0)
++			return dev_err_probe(chip->dev, rc,
++					     "could not disable charging\n");
++	}
++
++	rc = smb_init_hw(chip, match_data->init_seq, match_data->init_seq_len);
+ 	if (rc < 0)
+ 		return rc;
+ 
+@@ -1014,7 +1477,7 @@ static int smb_probe(struct platform_device *pdev)
+ 	memcpy(desc, &smb_psy_desc, sizeof(smb_psy_desc));
+ 	desc->name =
+ 		devm_kasprintf(chip->dev, GFP_KERNEL, "%s-charger",
+-			       (const char *)device_get_match_data(chip->dev));
++			       match_data->name);
+ 	if (!desc->name)
+ 		return -ENOMEM;
+ 
+@@ -1024,46 +1487,13 @@ static int smb_probe(struct platform_device *pdev)
+ 		return dev_err_probe(chip->dev, PTR_ERR(chip->chg_psy),
+ 				     "failed to register power supply\n");
+ 
+-	rc = power_supply_get_battery_info(chip->chg_psy, &chip->batt_info);
+-	if (rc)
+-		return dev_err_probe(chip->dev, rc,
+-				     "Failed to get battery info\n");
+-
+-	rc = devm_delayed_work_autocancel(chip->dev, &chip->status_change_work,
++	rc = devm_delayed_work_autocancel(chip->dev,
++					  &chip->status_change_work,
+ 					  smb_status_change_work);
+ 	if (rc)
+ 		return dev_err_probe(chip->dev, rc,
+ 				     "Failed to init status change work\n");
+ 
+-	if (power_supply_battery_info_has_prop(chip->batt_info,
+-					       POWER_SUPPLY_PROP_CONSTANT_CHARGE_VOLTAGE_MAX)) {
+-		float_voltage_uv =
+-			chip->batt_info->constant_charge_voltage_max_uv;
+-	} else if (power_supply_battery_info_has_prop(chip->batt_info,
+-					      POWER_SUPPLY_PROP_VOLTAGE_MAX_DESIGN)) {
+-		float_voltage_uv = chip->batt_info->voltage_max_design_uv;
+-	} else {
+-		dev_warn(chip->dev, "No battery float voltage; preserving hardware setting\n");
+-		goto skip_float_voltage;
+-	}
+-
+-	if (float_voltage_uv < SMB2_FLOAT_VOLTAGE_MIN_UV ||
+-	    float_voltage_uv > SMB2_FLOAT_VOLTAGE_MAX_UV)
+-		return dev_err_probe(chip->dev, -EINVAL,
+-				     "float voltage %d uV outside %d-%d uV\n",
+-				     float_voltage_uv,
+-				     SMB2_FLOAT_VOLTAGE_MIN_UV,
+-				     SMB2_FLOAT_VOLTAGE_MAX_UV);
+-
+-	float_voltage_sel =
+-		(float_voltage_uv - SMB2_FLOAT_VOLTAGE_MIN_UV) /
+-		SMB2_FLOAT_VOLTAGE_STEP_UV;
+-	rc = regmap_update_bits(chip->regmap, chip->base + FLOAT_VOLTAGE_CFG,
+-				FLOAT_VOLTAGE_SETTING_MASK, float_voltage_sel);
+-	if (rc < 0)
+-		return dev_err_probe(chip->dev, rc, "Couldn't set vbat max\n");
+-
+-skip_float_voltage:
+ 	rc = smb_init_irq(chip, &irq, "bat-ov", smb_handle_batt_overvoltage);
+ 	if (rc < 0)
+ 		return rc;
+@@ -1087,7 +1517,7 @@ static int smb_probe(struct platform_device *pdev)
+ 	if (rc < 0)
+ 		return dev_err_probe(chip->dev, rc, "Couldn't set wake irq\n");
+ 
+-	devm_remove_action(chip->dev, smb_restore_charge_enable, chip);
++	devm_remove_action(chip->dev, smb_restore_charge_state, chip);
+ 
+ 	platform_set_drvdata(pdev, chip);
+ 
+@@ -1098,8 +1528,9 @@ static int smb_probe(struct platform_device *pdev)
+ }
+ 
+ static const struct of_device_id smb_match_id_table[] = {
+-	{ .compatible = "qcom,pmi8998-charger", .data = "pmi8998" },
+-	{ .compatible = "qcom,pm660-charger", .data = "pm660" },
++	{ .compatible = "qcom,pmi8998-charger", .data = &pmi8998_match_data },
++	{ .compatible = "qcom,pm660-charger", .data = &pm660_match_data },
++	{ .compatible = "qcom,pm8150b-charger", .data = &pm8150b_match_data },
+ 	{ /* sentinal */ }
+ };
+ MODULE_DEVICE_TABLE(of, smb_match_id_table);
+@@ -1115,6 +1546,6 @@ static struct platform_driver qcom_spmi_smb = {
+ module_platform_driver(qcom_spmi_smb);
+ 
+ MODULE_AUTHOR("Casey Connolly <casey.connolly@linaro.org>");
+-MODULE_DESCRIPTION("Qualcomm SMB2 Charger Driver");
++MODULE_DESCRIPTION("Qualcomm SMB2 and SMB5 Charger Driver");
+ MODULE_LICENSE("GPL");
+ MODULE_IMPORT_NS("IIO_CONSUMER");
+-- 
+2.56.0.windows.1
+
+
+From 6ac7f1fd89b98cd572ccb550fe97d37e46b74a50 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Tue, 22 Dec 2026 01:42:57 +0800
+Subject: [PATCH 10/13] arm64: dts: munch: enable SMB5 charger and BQ27Z561
+ fuel gauge
+
+---
+ .../boot/dts/qcom/sm8250-xiaomi-munch.dts     | 50 ++++++++++++++++++-
+ 1 file changed, 49 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts b/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
+index 23ddab42f54cb0661191f83b0e4f5df3f5a9244a..1b9941805253f273c552dfc41309532926fdd0b2 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
+@@ -53,7 +53,15 @@ battery: battery {
+ 		charge-full-design-microamp-hours = <4500000>;
+ 		energy-full-design-microwatt-hours = <17500000>;
+ 		voltage-min-design-microvolt = <3400000>;
+-		voltage-max-design-microvolt = <4460000>;
++		voltage-max-design-microvolt = <4440000>;
++		constant-charge-voltage-max-microvolt = <4440000>;
++		/*
++		 * Stock munch profile qcom,psyche allows 12.4 A only with the
++		 * downstream charge-pump/thermal framework.  Bring the mainline
++		 * SMB5 charger up at the stock cold-tier 2.2 A limit; raise only
++		 * after the fuel gauge and thermal guards are validated.
++		 */
++		constant-charge-current-max-microamp = <2200000>;
+ 	};
+ 
+ 	wcd938x: audio-codec {
+@@ -761,6 +769,12 @@ nfc@28 {
+ &i2c16 {
+ 	status = "okay";
+ 
++	fuel-gauge@55 {
++		compatible = "ti,bq27z561";
++		reg = <0x55>;
++		monitored-battery = <&battery>;
++	};
++
+ 	pm8008: pmic@8 {
+ 		compatible = "qcom,pm8008";
+ 		reg = <0x8>;
+@@ -980,6 +994,40 @@ pm8150b_hs_in: endpoint {
+ 	};
+ };
+ 
++&pm8150b_adc {
++	channel@7 {
++		reg = <ADC5_USB_IN_I>;
++		qcom,pre-scaling = <1 1>;
++		label = "usbin_i";
++	};
++
++	channel@8 {
++		reg = <ADC5_USB_IN_V_16>;
++		qcom,pre-scaling = <1 16>;
++		label = "usbin_v";
++	};
++};
++
++&spmi_bus {
++	pmic@2 {
++	charger@1000 {
++		compatible = "qcom,pm8150b-charger";
++		reg = <0x1000>;
++		interrupts = <0x2 0x13 0x4 IRQ_TYPE_EDGE_BOTH>,
++			     <0x2 0x12 0x2 IRQ_TYPE_EDGE_BOTH>,
++			     <0x2 0x16 0x1 IRQ_TYPE_EDGE_RISING>,
++			     <0x2 0x13 0x7 IRQ_TYPE_EDGE_RISING>;
++		interrupt-names = "usb-plugin", "bat-ov",
++				  "wdog-bark", "usbin-icl-change";
++		io-channels = <&pm8150b_adc ADC5_USB_IN_I>,
++			      <&pm8150b_adc ADC5_USB_IN_V_16>;
++		io-channel-names = "usbin_i", "usbin_v";
++		monitored-battery = <&battery>;
++		status = "okay";
++	};
++	};
++};
++
+ /*
+  * K40S 7.3.10 bring-up port note:
+  * BareDroid's 6.19.6-derived DTS references pm8150b_fg and pm8150b_charger
+-- 
+2.56.0.windows.1
+
+
+From a9b34e9b5bd1eb88cb738824dd9bb656f384ac98 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Tue, 22 Dec 2026 01:55:49 +0800
+Subject: [PATCH 11/13] arm64: dts: munch: add conservative USB PD sink PDOs
+
+---
+ .../boot/dts/qcom/sm8250-xiaomi-munch.dts     | 19 +++++++++++++++++--
+ 1 file changed, 17 insertions(+), 2 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts b/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
+index 1b9941805253f273c552dfc41309532926fdd0b2..eca1d5c6452a802fb10a7f07be9e01975b6e4151 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
+@@ -967,14 +967,29 @@ connector {
+ 		self-powered;
+ 		vbus-supply = <&pm8150b_vbus>;
+ 
+-		op-sink-microwatt = <2500000>;
++		/*
++		 * Stock usbpd_pm allows up to 12 V / 6.2 A bus and 12.4 A
++		 * battery current with its charge pump.  Until that pump and
++		 * its thermal mitigation are available in mainline, expose a
++		 * conservative 18 W PD subset: at most stock bus voltage and
++		 * well below stock bus/battery current limits.
++		 */
++		op-sink-microwatt = <18000000>;
+ 
+ 		source-pdos = <PDO_FIXED(5000, 500,
+ 					  PDO_FIXED_DUAL_ROLE |
+ 					  PDO_FIXED_USB_COMM |
+ 					  PDO_FIXED_DATA_SWAP)>;
+ 
+-		sink-pdos = <PDO_FIXED(5000, 500,
++		sink-pdos = <PDO_FIXED(5000, 1500,
++					   PDO_FIXED_DUAL_ROLE |
++					   PDO_FIXED_USB_COMM |
++					   PDO_FIXED_DATA_SWAP)
++			      PDO_FIXED(9000, 1500,
++					   PDO_FIXED_DUAL_ROLE |
++					   PDO_FIXED_USB_COMM |
++					   PDO_FIXED_DATA_SWAP)
++			      PDO_FIXED(12000, 1500,
+ 					   PDO_FIXED_DUAL_ROLE |
+ 					   PDO_FIXED_USB_COMM |
+ 					   PDO_FIXED_DATA_SWAP)>;
+-- 
+2.56.0.windows.1
+
+
+From b5ab01dcf91f930aaa1a4c9c81a282d4c383bcbd Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Tue, 22 Dec 2026 07:39:57 +0800
+Subject: [PATCH 12/13] arm64: qcom: munch: audio bring-up, s2idle cleanups and
+ quiet boot
+
+Include the validated TFA9874/WCD9380 audio work, disable unsupported camera/CDSP/FastRPC paths, fix boot log levels and resource ordering, and make QRTR announcements resume-safe.
+---
+ .../boot/dts/qcom/sm8250-xiaomi-munch.dts     | 151 ++++-
+ drivers/bluetooth/hci_qca.c                   |   3 +-
+ drivers/gpu/drm/msm/adreno/adreno_device.c    |   3 +-
+ drivers/misc/fastrpc.c                        |  12 +-
+ drivers/pci/controller/dwc/pcie-qcom.c        |  66 +-
+ drivers/power/supply/bq27xxx_battery.c        |   3 +-
+ drivers/soundwire/qcom.c                      |   8 +-
+ drivers/usb/dwc3/dwc3-qcom-legacy.c           |   8 +-
+ .../typec/tcpm/qcom/qcom_pmic_typec_pdphy.c   |   3 +-
+ net/qrtr/ns.c                                 |  16 +-
+ sound/soc/codecs/Kconfig                      |  11 +
+ sound/soc/codecs/Makefile                     |   2 +
+ sound/soc/codecs/lpass-rx-macro.c             |  18 +
+ sound/soc/codecs/tfa9873.c                    | 620 ++++++++++++++++++
+ sound/soc/codecs/wcd938x.c                    |  13 +-
+ sound/soc/qcom/qdsp6/q6adm.c                  |   2 +-
+ sound/soc/qcom/qdsp6/q6asm-dai.c              | 106 ++-
+ sound/soc/qcom/qdsp6/q6asm.c                  |  44 +-
+ sound/soc/qcom/qdsp6/q6routing.c              |   3 +
+ sound/soc/qcom/sm8250.c                       |  17 +-
+ sound/soc/soc-pcm.c                           |  11 +-
+ 21 files changed, 1009 insertions(+), 111 deletions(-)
+ create mode 100644 sound/soc/codecs/tfa9873.c
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts b/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
+index eca1d5c6452a802fb10a7f07be9e01975b6e4151..1a7b549e98f462ae732f7dc273f7a9be777ad71f 100644
+--- a/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
++++ b/arch/arm64/boot/dts/qcom/sm8250-xiaomi-munch.dts
+@@ -71,10 +71,12 @@ wcd938x: audio-codec {
+ 		vdd-rxtx-supply = <&vreg_s4a_1p8>;
+ 		vdd-io-supply = <&vreg_s4a_1p8>;
+ 		vdd-mic-bias-supply = <&vreg_bob>;
+-		qcom,micbias1-microvolt = <1800000>;
+-		qcom,micbias2-microvolt = <1800000>;
+-		qcom,micbias3-microvolt = <1800000>;
+-		qcom,micbias4-microvolt = <1800000>;
++		qcom,micbias1-microvolt = <2750000>;
++		qcom,micbias2-microvolt = <2750000>;
++		qcom,micbias3-microvolt = <2750000>;
++		qcom,micbias4-microvolt = <2750000>;
++		qcom,hphl-jack-type-normally-closed;
++		qcom,ground-jack-type-normally-closed;
+ 		qcom,mbhc-buttons-vthreshold-microvolt = <75000 150000 237000 500000 500000 500000 500000 500000>;
+ 		qcom,mbhc-headset-vthreshold-microvolt = <1700000>;
+ 		qcom,mbhc-headphone-vthreshold-microvolt = <50000>;
+@@ -469,7 +471,8 @@ vreg_l11c_3p0: ldo11 {
+ 
+ &cdsp {
+ 	firmware-name = "qcom/sm8250/xiaomi/munch/cdsp.mbn";
+-	status = "okay";
++	/* Compute DSP is only reached through FastRPC, which munch does not use. */
++	status = "disabled";
+ };
+ 
+ // SD870 additional cpu frequency.
+@@ -482,15 +485,21 @@ cpu7_opp22: opp-3187200000 {
+ 	};
+ };
+ 
++/*
++ * Camera capture is not brought up yet.  Disabling the camera clock, CSI
++ * receiver, and CCI masters avoids probing absent sensors (which times out
++ * and leaves incomplete camera clock consumers in sync_state).  The camera
++ * drivers remain available as modules for a future camera bring-up.
++ */
+ &camcc {
+-	status = "okay";
++	status = "disabled";
+ };
+ 
+ &camss {
+ 	vdda-phy-supply = <&vreg_l5a_0p88>;
+ 	vdda-pll-supply = <&vreg_l9a_1p2>;
+ 
+-	status = "okay";
++	status = "disabled";
+ 
+ 	ports {
+ 		port@0 {
+@@ -523,7 +532,7 @@ csiphy2_ep: endpoint {
+ };
+ 
+ &cci0 {
+-	status = "okay";
++	status = "disabled";
+ };
+ 
+ &cci0_i2c0 {
+@@ -629,7 +638,7 @@ cam_s5k5e9_ep: endpoint {
+ };
+ 
+ &cci1 {
+-	status = "okay";
++	status = "disabled";
+ };
+ 
+ &cci1_i2c0 {
+@@ -1088,6 +1097,11 @@ &qupv3_id_2 {
+ };
+ 
+ &q6afedai {
++	dai@20 {
++		reg = <TERTIARY_MI2S_RX>;
++		/* Stock munch: msm-mi2s-rx-lines = <0x02> => SD1 (GPIO137). */
++		qcom,sd-lines = <1>;
++	};
+ 	dai@56 {
+ 		reg = <TERTIARY_TDM_RX_0>;
+ 		qcom,tdm-sync-mode = <0>;
+@@ -1121,15 +1135,16 @@ &vamacro {
+ };
+ 
+ &lpass_tlmm {
+-	status = "disabled";
++	/* WSA/RX/TX SoundWire pinctrl states live under this LPI pinctrl. */
++	status = "okay";
+ };
+ 
+ &sound {
+ 	compatible = "qcom,sm8250-sndcard";
+-	model = "xiaomi-munch-WCD9380-WSA8810";
++	model = "xiaomi-munch-WCD9380-TFA9874";
++	pinctrl-names = "default";
++	pinctrl-0 = <&tert_mi2s_active>;
+ 	audio-routing =
+-		"SpkrLeft IN", "WSA_SPK1 OUT",
+-		"SpkrRight IN", "WSA_SPK2 OUT",
+ 		"IN1_HPHL", "HPHL_OUT",
+ 		"IN2_HPHR", "HPHR_OUT",
+ 		"AMIC1", "MIC BIAS1",
+@@ -1166,22 +1181,66 @@ wcd-capture-dai-link {
+ 		codec { sound-dai = <&wcd938x 1>, <&swr2 0>, <&txmacro 0>; };
+ 		platform { sound-dai = <&q6routing>; };
+ 	};
+-	wsa-dai-link {
+-		link-name = "WSA Playback";
+-		cpu { sound-dai = <&q6afedai WSA_CODEC_DMA_RX_0>; };
+-		codec { sound-dai = <&left_spkr>, <&right_spkr>, <&swr0 0>, <&wsamacro 0>; };
++	tfa-dai-link {
++		link-name = "TFA Playback";
++		cpu { sound-dai = <&q6afedai TERTIARY_MI2S_RX>; };
++		codec { sound-dai = <&tfa_top>, <&tfa_bottom>; };
+ 		platform { sound-dai = <&q6routing>; };
+ 	};
+ };
+ 
+ &slpi {
+ 	firmware-name = "qcom/sm8250/xiaomi/munch/slpi.mbn";
+-	status = "okay";
++	/* Stock SLPI crashes in sensor_process watchdog every ~40s; the
++	 * recovery path resets PCIe and takes down WiFi/Bluetooth.  SLPI is
++	 * not needed for the ADSP audio path, so keep it offline as before.
++	 */
++	status = "disabled";
+ };
+ 
+ &tlmm {
+ 	gpio-reserved-ranges = <28 4>, <40 4>;
+ 
++	smartpa_top_int_active: smartpa-top-int-active {
++		pins = "gpio113";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++		input-enable;
++	};
++
++	smartpa_top_enable: smartpa-top-enable {
++		pins = "gpio114";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++		output-low;
++	};
++
++	smartpa_bot_int_active: smartpa-bot-int-active {
++		pins = "gpio112";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-up;
++		input-enable;
++	};
++
++	smartpa_bot_enable: smartpa-bot-enable {
++		pins = "gpio140";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-disable;
++		output-low;
++	};
++
++	smartpa_spk_sw: smartpa-spk-sw {
++		pins = "gpio127";
++		function = "gpio";
++		drive-strength = <16>;
++		bias-disable;
++		output-low;
++	};
++
+ 	tert_tdm_active: tert-tdm-active-state {
+ 		sck-pins {
+ 			pins = "gpio133";
+@@ -1339,6 +1398,16 @@ mclk0-pins {
+ 	};
+ };
+ 
++&tert_mi2s_active {
++	data1-pins {
++		pins = "gpio137";
++		function = "mi2s2_data1";
++		drive-strength = <8>;
++		bias-disable;
++		output-high;
++	};
++};
++
+ &uart6 {
+ 	status = "okay";
+ 
+@@ -1415,13 +1484,15 @@ &venus {
+ 
+ &rxmacro { status = "okay"; };
+ &txmacro { status = "okay"; };
+-&wsamacro { status = "okay"; };
++&wsamacro { status = "disabled"; };
+ 
+ &swr0 {
+-	status = "okay";
++	status = "disabled";
+ 	left_spkr: speaker@0,3 {
+ 		compatible = "sdw10217211000";
+ 		reg = <0 3>;
++		/* Stock munch spkr_1_sd_n active state drives TLMM GPIO26 high. */
++		powerdown-gpios = <&tlmm 26 GPIO_ACTIVE_LOW>;
+ 		#thermal-sensor-cells = <0>;
+ 		sound-name-prefix = "SpkrLeft";
+ 		#sound-dai-cells = <0>;
+@@ -1429,11 +1500,41 @@ left_spkr: speaker@0,3 {
+ 	right_spkr: speaker@0,4 {
+ 		compatible = "sdw10217211000";
+ 		reg = <0 4>;
++		/* Stock munch spkr_2_sd_n active state drives TLMM GPIO127 high. */
++		powerdown-gpios = <&tlmm 127 GPIO_ACTIVE_LOW>;
+ 		#thermal-sensor-cells = <0>;
+ 		sound-name-prefix = "SpkrRight";
+ 		#sound-dai-cells = <0>;
+ 	};
+ };
++
++&i2c3 {
++	status = "okay";
++
++	tfa_top: audio-codec@34 {
++		compatible = "nxp,tfa9874";
++		reg = <0x34>;
++		#sound-dai-cells = <0>;
++		sound-name-prefix = "RCV";
++		reset-gpios = <&tlmm 114 GPIO_ACTIVE_HIGH>;
++		spk-sw-gpios = <&tlmm 127 GPIO_ACTIVE_HIGH>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&smartpa_top_int_active>, <&smartpa_top_enable>,
++			    <&smartpa_spk_sw>;
++		firmware-name = "tfa98xx.cnt";
++	};
++
++	tfa_bottom: audio-codec@35 {
++		compatible = "nxp,tfa9874";
++		reg = <0x35>;
++		#sound-dai-cells = <0>;
++		sound-name-prefix = "SPK";
++		reset-gpios = <&tlmm 140 GPIO_ACTIVE_HIGH>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&smartpa_bot_int_active>, <&smartpa_bot_enable>;
++		firmware-name = "tfa98xx.cnt";
++	};
++};
+ &swr1 {
+ 	status = "okay";
+ 	wcd_rx: wcd9380-rx@0,4 {
+@@ -1452,11 +1553,7 @@ wcd_tx: wcd9380-tx@0,3 {
+ };
+ 
+ /*
+- * munch's stock ADSP firmware does not export the QMI service-locator used by
+- * mainline PDR.  PAS still authenticates and starts the ADSP.  These audio
+- * services are present in the static APR DT and do not need PDR gating.
++ * Keep the stock protection-domain properties now that the split ADSP
++ * firmware is loaded early.  This lets PDR bring up the audio PD and the
++ * q6afe/q6asm/q6adm services respond to APR requests.
+  */
+-&q6core { /delete-property/ qcom,protection-domain; };
+-&q6afe { /delete-property/ qcom,protection-domain; };
+-&q6asm { /delete-property/ qcom,protection-domain; };
+-&q6adm { /delete-property/ qcom,protection-domain; };
+diff --git a/drivers/bluetooth/hci_qca.c b/drivers/bluetooth/hci_qca.c
+index fda05b0403b0c1b8bc6183fa5fdd5fe291457923..e12c0f54ef3699ef5e3dcd6d9c62f1898587c88d 100644
+--- a/drivers/bluetooth/hci_qca.c
++++ b/drivers/bluetooth/hci_qca.c
+@@ -883,7 +883,8 @@ static void device_woke_up(struct hci_uart *hu)
+ 
+ 	case HCI_IBS_TX_ASLEEP:
+ 	default:
+-		BT_ERR("Received HCI_IBS_WAKE_ACK in tx state %d",
++		/* Stale ACK from controller reset/init; safe to ignore. */
++		BT_DBG("Received HCI_IBS_WAKE_ACK in tx state %d",
+ 		       qca->tx_ibs_state);
+ 		break;
+ 	}
+diff --git a/drivers/gpu/drm/msm/adreno/adreno_device.c b/drivers/gpu/drm/msm/adreno/adreno_device.c
+index 05c77fe27e62082c6aaf56af4fe0dff152032281..0e5bc12761cd72d774eab332bf1c1f0ab368829e 100644
+--- a/drivers/gpu/drm/msm/adreno/adreno_device.c
++++ b/drivers/gpu/drm/msm/adreno/adreno_device.c
+@@ -77,7 +77,8 @@ struct msm_gpu *adreno_load_gpu(struct drm_device *dev)
+ 		gpu = dev_to_gpu(&pdev->dev);
+ 
+ 	if (!gpu) {
+-		dev_err_once(dev->dev, "no GPU device was found\n");
++		/* A display-only KMS instance has no GPU by design. */
++		dev_dbg(dev->dev, "no GPU device was found\n");
+ 		return NULL;
+ 	}
+ 
+diff --git a/drivers/misc/fastrpc.c b/drivers/misc/fastrpc.c
+index 439bd7e262d1851d2c3183fc0617a2b2e5a6fa53..f1922426d5b75f40556a7103d3a3911ff36ed097 100644
+--- a/drivers/misc/fastrpc.c
++++ b/drivers/misc/fastrpc.c
+@@ -2587,9 +2587,6 @@ static int fastrpc_rpmsg_probe(struct rpmsg_device *rpdev)
+ 		return -EINVAL;
+ 	}
+ 
+-	if (of_reserved_mem_device_init_by_idx(rdev, rdev->of_node, 0))
+-		dev_info(rdev, "no reserved DMA memory for FASTRPC\n");
+-
+ 	vmcount = of_property_read_variable_u32_array(rdev->of_node,
+ 				"qcom,vmids", &vmids[0], 0, FASTRPC_MAX_VMIDS);
+ 	if (vmcount < 0)
+@@ -2651,6 +2648,15 @@ static int fastrpc_rpmsg_probe(struct rpmsg_device *rpdev)
+ 
+ 	rdev->dma_mask = &data->dma_mask;
+ 	dma_set_mask_and_coherent(rdev, DMA_BIT_MASK(32));
++
++	/*
++	 * rmem_dma_device_init() validates the reserved-memory range against
++	 * the device's DMA mask.  Configure the 32-bit mask first, otherwise
++	 * the unset default mask triggers a false "beyond DMA range" warning.
++	 */
++	if (of_reserved_mem_device_init_by_idx(rdev, rdev->of_node, 0))
++		dev_info(rdev, "no reserved DMA memory for FASTRPC\n");
++
+ 	INIT_LIST_HEAD(&data->users);
+ 	INIT_LIST_HEAD(&data->invoke_interrupted_mmaps);
+ 	spin_lock_init(&data->lock);
+diff --git a/drivers/pci/controller/dwc/pcie-qcom.c b/drivers/pci/controller/dwc/pcie-qcom.c
+index 13c172bf4933c18dd169fc6a384e5723e1ee00c1..48615d36912f39cc02e83c90673422e9ed187dc6 100644
+--- a/drivers/pci/controller/dwc/pcie-qcom.c
++++ b/drivers/pci/controller/dwc/pcie-qcom.c
+@@ -998,7 +998,7 @@ static int qcom_pcie_get_resources_2_7_0(struct qcom_pcie *pcie)
+ 	struct qcom_pcie_resources_2_7_0 *res = &pcie->res.v2_7_0;
+ 	struct dw_pcie *pci = pcie->pci;
+ 	struct device *dev = pci->dev;
+-	int ret;
++	int i;
+ 
+ 	res->rst = devm_reset_control_array_get_exclusive(dev);
+ 	if (IS_ERR(res->rst))
+@@ -1006,10 +1006,26 @@ static int qcom_pcie_get_resources_2_7_0(struct qcom_pcie *pcie)
+ 
+ 	res->supplies[0].supply = "vdda";
+ 	res->supplies[1].supply = "vddpe-3v3";
+-	ret = devm_regulator_bulk_get(dev, ARRAY_SIZE(res->supplies),
+-				      res->supplies);
+-	if (ret)
+-		return ret;
++	/*
++	 * Integrated PCIe controllers on phones often have no board supply
++	 * described for the controller or endpoint.  Requesting these through
++	 * the non-optional API creates dummy regulators and floods dmesg at
++	 * every deferred probe.  Leave absent supplies unset and only touch
++	 * the ones which are actually described.
++	 */
++	for (i = 0; i < ARRAY_SIZE(res->supplies); i++) {
++		struct regulator *reg;
++
++		reg = devm_regulator_get_optional(dev, res->supplies[i].supply);
++		if (IS_ERR(reg)) {
++			if (PTR_ERR(reg) == -ENODEV) {
++				res->supplies[i].consumer = NULL;
++				continue;
++			}
++			return PTR_ERR(reg);
++		}
++		res->supplies[i].consumer = reg;
++	}
+ 
+ 	res->num_clks = devm_clk_bulk_get_all(dev, &res->clks);
+ 	if (res->num_clks < 0) {
+@@ -1020,6 +1036,37 @@ static int qcom_pcie_get_resources_2_7_0(struct qcom_pcie *pcie)
+ 	return 0;
+ }
+ 
++static int qcom_pcie_enable_optional_supplies(struct regulator_bulk_data *supplies,
++					      int num_supplies)
++{
++	int i, ret;
++
++	for (i = 0; i < num_supplies; i++) {
++		if (!supplies[i].consumer)
++			continue;
++
++		ret = regulator_enable(supplies[i].consumer);
++		if (ret) {
++			while (--i >= 0) {
++				if (supplies[i].consumer)
++					regulator_disable(supplies[i].consumer);
++			}
++			return ret;
++		}
++	}
++
++	return 0;
++}
++
++static void qcom_pcie_disable_optional_supplies(struct regulator_bulk_data *supplies,
++						int num_supplies)
++{
++	while (--num_supplies >= 0) {
++		if (supplies[num_supplies].consumer)
++			regulator_disable(supplies[num_supplies].consumer);
++	}
++}
++
+ static int qcom_pcie_init_2_7_0(struct qcom_pcie *pcie)
+ {
+ 	struct qcom_pcie_resources_2_7_0 *res = &pcie->res.v2_7_0;
+@@ -1028,7 +1075,8 @@ static int qcom_pcie_init_2_7_0(struct qcom_pcie *pcie)
+ 	u32 val;
+ 	int ret;
+ 
+-	ret = regulator_bulk_enable(ARRAY_SIZE(res->supplies), res->supplies);
++	ret = qcom_pcie_enable_optional_supplies(res->supplies,
++						 ARRAY_SIZE(res->supplies));
+ 	if (ret < 0) {
+ 		dev_err(dev, "cannot enable regulators\n");
+ 		return ret;
+@@ -1089,7 +1137,8 @@ static int qcom_pcie_init_2_7_0(struct qcom_pcie *pcie)
+ err_disable_clocks:
+ 	clk_bulk_disable_unprepare(res->num_clks, res->clks);
+ err_disable_regulators:
+-	regulator_bulk_disable(ARRAY_SIZE(res->supplies), res->supplies);
++	qcom_pcie_disable_optional_supplies(res->supplies,
++					    ARRAY_SIZE(res->supplies));
+ 
+ 	return ret;
+ }
+@@ -1138,7 +1187,8 @@ static void qcom_pcie_deinit_2_7_0(struct qcom_pcie *pcie)
+ 
+ 	clk_bulk_disable_unprepare(res->num_clks, res->clks);
+ 
+-	regulator_bulk_disable(ARRAY_SIZE(res->supplies), res->supplies);
++	qcom_pcie_disable_optional_supplies(res->supplies,
++					    ARRAY_SIZE(res->supplies));
+ }
+ 
+ static int qcom_pcie_config_sid_1_9_0(struct qcom_pcie *pcie)
+diff --git a/drivers/power/supply/bq27xxx_battery.c b/drivers/power/supply/bq27xxx_battery.c
+index cd30993b8a89e275947c33fcc6111198c7ecfd2b..3f5e21246709c2b17b32fea1f2f9e84e6bd59713 100644
+--- a/drivers/power/supply/bq27xxx_battery.c
++++ b/drivers/power/supply/bq27xxx_battery.c
+@@ -1523,7 +1523,8 @@ static void bq27xxx_battery_settings(struct bq27xxx_device_info *di)
+ 		return;
+ 
+ 	if (!di->dm_regs) {
+-		dev_warn(di->dev, "data memory update not supported for chip\n");
++		/* Optional design-data update is simply unavailable on this chip. */
++		dev_dbg(di->dev, "data memory update not supported for chip\n");
+ 		return;
+ 	}
+ 
+diff --git a/drivers/soundwire/qcom.c b/drivers/soundwire/qcom.c
+index c5e48e8a8442986b3e994720074e77e6da44cf40..a91a50e7841fe6bee8fa0bd75f68353e26bcd276 100644
+--- a/drivers/soundwire/qcom.c
++++ b/drivers/soundwire/qcom.c
+@@ -808,7 +808,8 @@ static irqreturn_t qcom_swrm_irq_handler(int irq, void *dev_id)
+ 						ctrl->intr_mask);
+ 				break;
+ 			case SWRM_INTERRUPT_STATUS_READ_EN_RD_VALID_MISMATCH:
+-				dev_err_ratelimited(ctrl->dev,
++				/* Transient early-interrupt race; mask and continue. */
++				dev_dbg_ratelimited(ctrl->dev,
+ 					"%s: SWR read enable valid mismatch\n",
+ 					__func__);
+ 				ctrl->intr_mask &=
+@@ -1444,7 +1445,8 @@ static int qcom_swrm_get_port_config(struct qcom_swrm_ctrl *ctrl)
+ 	ret = of_property_read_u32(np, "qcom,din-ports", &val);
+ 	if (!ret) { /* only if present */
+ 		if (val != ctrl->num_din_ports) {
+-			dev_err(ctrl->dev, "din-ports (%d) mismatch with controller (%d)",
++			/* DT may intentionally describe only the ports it uses. */
++			dev_dbg(ctrl->dev, "din-ports (%d) mismatch with controller (%d)",
+ 				val, ctrl->num_din_ports);
+ 		}
+ 
+@@ -1454,7 +1456,7 @@ static int qcom_swrm_get_port_config(struct qcom_swrm_ctrl *ctrl)
+ 	ret = of_property_read_u32(np, "qcom,dout-ports", &val);
+ 	if (!ret) { /* only if present */
+ 		if (val != ctrl->num_dout_ports) {
+-			dev_err(ctrl->dev, "dout-ports (%d) mismatch with controller (%d)",
++			dev_dbg(ctrl->dev, "dout-ports (%d) mismatch with controller (%d)",
+ 				val, ctrl->num_dout_ports);
+ 		}
+ 
+diff --git a/drivers/usb/dwc3/dwc3-qcom-legacy.c b/drivers/usb/dwc3/dwc3-qcom-legacy.c
+index d3fad0fcfdac33ffbd75933f4803a023423bc4f4..b9928981bf3e9f9a1aabdc628923801bd2158e13 100644
+--- a/drivers/usb/dwc3/dwc3-qcom-legacy.c
++++ b/drivers/usb/dwc3/dwc3-qcom-legacy.c
+@@ -433,8 +433,14 @@ static int dwc3_qcom_suspend(struct dwc3_qcom *qcom, bool wakeup)
+ 
+ 	for (i = 0; i < qcom->num_ports; i++) {
+ 		val = readl(qcom->qscratch_base + pwr_evnt_irq_stat_reg[i]);
++		/*
++		 * In peripheral mode with the host still attached, the HS PHY
++		 * need not have entered L2 before the glue clocks are stopped.
++		 * The controller resumes and re-enumerates correctly, so this
++		 * is diagnostic information rather than a suspend failure.
++		 */
+ 		if (!(val & PWR_EVNT_LPM_IN_L2_MASK))
+-			dev_err(qcom->dev, "port-%d HS-PHY not in L2\n", i + 1);
++			dev_dbg(qcom->dev, "port-%d HS-PHY not in L2\n", i + 1);
+ 	}
+ 
+ 	for (i = qcom->num_clocks - 1; i >= 0; i--)
+diff --git a/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_pdphy.c b/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_pdphy.c
+index 926fa017ebafc455bdbcf601e8f5cc56c3a72855..6c813d4dbf9c4cb09ead509b352ba85553c81055 100644
+--- a/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_pdphy.c
++++ b/drivers/usb/typec/tcpm/qcom/qcom_pmic_typec_pdphy.c
+@@ -379,7 +379,8 @@ static irqreturn_t qcom_pmic_typec_pdphy_isr(int irq, void *dev_id)
+ 
+ 	switch (irq_data->virq) {
+ 	case PMIC_PDPHY_SIG_TX_IRQ:
+-		dev_err(dev, "isr: tx_sig\n");
++		/* Normal PD transmit signaling interrupt, not an error. */
++		dev_dbg(dev, "isr: tx_sig\n");
+ 		break;
+ 	case PMIC_PDPHY_SIG_RX_IRQ:
+ 		schedule_work(&pmic_typec_pdphy->reset_work);
+diff --git a/net/qrtr/ns.c b/net/qrtr/ns.c
+index 8209573221a5f3f89924ccc5cca8ba9f96247e00..048b3b2d3916444fdc0a4308b5509af216f73c94 100644
+--- a/net/qrtr/ns.c
++++ b/net/qrtr/ns.c
+@@ -228,11 +228,11 @@ static int announce_servers(struct sockaddr_qrtr *sq)
+ 	xa_for_each(&node->servers, index, srv) {
+ 		ret = service_announce_new(sq, srv);
+ 		if (ret < 0) {
++			/* A peer may disappear while the announcement is queued. */
+ 			if (ret == -ENODEV)
+ 				continue;
+ 
+-			pr_err("failed to announce new service\n");
+-			return ret;
++			pr_debug("failed to announce new service: %d\n", ret);
+ 		}
+ 	}
+ 	return 0;
+@@ -489,8 +489,16 @@ static int ctrl_cmd_new_server(struct sockaddr_qrtr *from,
+ 	if (srv->node == qrtr_ns.local_node) {
+ 		/* The lookups below still need to hear about the server */
+ 		ret = service_announce_new(&qrtr_ns.bcast_sq, srv);
+-		if (ret < 0)
+-			pr_err("failed to announce new service\n");
++		if (ret < 0) {
++			/*
++			 * The broadcast send can transiently fail while an MHI or
++			 * GLINK peer is re-registering across resume.  The server
++			 * was added and the local lookups below still get notified,
++			 * so this is not a control-path failure.
++			 */
++			pr_debug("failed to announce new service: %d\n", ret);
++			ret = 0;
++		}
+ 	}
+ 
+ 	/* Notify any potential lookups about the new server */
+diff --git a/sound/soc/codecs/Kconfig b/sound/soc/codecs/Kconfig
+index 8e251e1d84b4bcbb2ac7229ed38e4c71c57516e9..b3c198c78941f6a0e44c6e5045f791fa7dfbc93d 100644
+--- a/sound/soc/codecs/Kconfig
++++ b/sound/soc/codecs/Kconfig
+@@ -282,6 +282,7 @@ config SND_SOC_ALL_CODECS
+ 	imply SND_SOC_TAS675X
+ 	imply SND_SOC_TDA7419
+ 	imply SND_SOC_TFA9879
++	imply SND_SOC_TFA9873
+ 	imply SND_SOC_TFA989X
+ 	imply SND_SOC_TLV320ADC3XXX
+ 	imply SND_SOC_TLV320ADCX140
+@@ -2297,6 +2298,16 @@ config SND_SOC_TFA9879
+ 	tristate "NXP Semiconductors TFA9879 amplifier"
+ 	depends on I2C
+ 
++config SND_SOC_TFA9873
++	tristate "NXP TFA9873/TFA9874 speaker amplifiers"
++	depends on I2C
++	select REGMAP_I2C
++	help
++	  Enable support for the NXP TFA9873 and TFA9874 class-D speaker
++	  amplifiers. The board settings are loaded from an NXP container
++	  file (tfa98xx.cnt by default). Speaker protection, which runs on a
++	  DSP outside of the amplifier, is not supported.
++
+ config SND_SOC_TFA989X
+ 	tristate "NXP/Goodix TFA989X (TFA1) amplifiers"
+ 	depends on I2C
+diff --git a/sound/soc/codecs/Makefile b/sound/soc/codecs/Makefile
+index 3d122ace75adee2d9b4584e2357e49ed2a30037d..dc4a5061dd7c13be7d0dfc4d171a4398654ab165 100644
+--- a/sound/soc/codecs/Makefile
++++ b/sound/soc/codecs/Makefile
+@@ -332,6 +332,7 @@ snd-soc-tas2781-fmwlib-y := tas2781-fmwlib.o
+ snd-soc-tas2781-i2c-y := tas2781-i2c.o
+ snd-soc-tas2783-sdw-y := tas2783-sdw.o
+ snd-soc-tfa9879-y := tfa9879.o
++snd-soc-tfa9873-y := tfa9873.o
+ snd-soc-tfa989x-y := tfa989x.o
+ snd-soc-tlv320adc3xxx-y := tlv320adc3xxx.o
+ snd-soc-tlv320aic23-y := tlv320aic23.o
+@@ -776,6 +777,7 @@ obj-$(CONFIG_SND_SOC_TAS675X)	+= snd-soc-tas675x.o
+ obj-$(CONFIG_SND_SOC_TDA7419)	+= snd-soc-tda7419.o
+ obj-$(CONFIG_SND_SOC_TAS2770) += snd-soc-tas2770.o
+ obj-$(CONFIG_SND_SOC_TFA9879)	+= snd-soc-tfa9879.o
++obj-$(CONFIG_SND_SOC_TFA9873)	+= snd-soc-tfa9873.o
+ obj-$(CONFIG_SND_SOC_TFA989X)	+= snd-soc-tfa989x.o
+ obj-$(CONFIG_SND_SOC_TLV320ADC3XXX)	+= snd-soc-tlv320adc3xxx.o
+ obj-$(CONFIG_SND_SOC_TLV320AIC23)	+= snd-soc-tlv320aic23.o
+diff --git a/sound/soc/codecs/lpass-rx-macro.c b/sound/soc/codecs/lpass-rx-macro.c
+index 1737d525ca86db611e518cf846e2603eade96b92..a6fbaef8e4fc7ec00a566281671c815946888782 100644
+--- a/sound/soc/codecs/lpass-rx-macro.c
++++ b/sound/soc/codecs/lpass-rx-macro.c
+@@ -16,6 +16,7 @@
+ #include <sound/tlv.h>
+ #include <linux/of_clk.h>
+ #include <linux/clk-provider.h>
++#include <linux/sort.h>
+ 
+ #include "lpass-macro-common.h"
+ 
+@@ -1132,6 +1133,14 @@ static const struct reg_default rx_defaults[] = {
+ 	{ CDC_RX_DSD1_CFG2, 0x96 },
+ };
+ 
++static int rx_reg_default_cmp(const void *a, const void *b)
++{
++	const struct reg_default *ra = a;
++	const struct reg_default *rb = b;
++
++	return cmp_int(ra->reg, rb->reg);
++}
++
+ static const struct reg_default rx_2_5_defaults[] = {
+ 	{ CDC_2_5_RX_RX1_RX_PATH_CTL, 0x04 },
+ 	{ CDC_2_5_RX_RX1_RX_PATH_CFG0, 0x00 },
+@@ -3858,6 +3867,15 @@ static int rx_macro_probe(struct platform_device *pdev)
+ 	if (!reg_config)
+ 		return -ENOMEM;
+ 
++	/*
++	 * The register-default tables above are grouped by hardware block,
++	 * not numerically by register address.  regmap expects ascending
++	 * addresses and otherwise warns while sorting a private copy; sort
++	 * our writable array directly so lookups use the same ordering.
++	 */
++	sort(reg_defaults, def_count, sizeof(*reg_defaults),
++	     rx_reg_default_cmp, NULL);
++
+ 	reg_config->reg_defaults = reg_defaults;
+ 	reg_config->num_reg_defaults = def_count;
+ 
+diff --git a/sound/soc/codecs/tfa9873.c b/sound/soc/codecs/tfa9873.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..2314808950cb091d19723120af19897e2fa7b905
+--- /dev/null
++++ b/sound/soc/codecs/tfa9873.c
+@@ -0,0 +1,620 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * NXP TFA9873 class-D speaker amplifier (no on-chip DSP).
++ *
++ * The board settings come from the NXP "container" file (tfa98xx.cnt) that
++ * also drives the vendor driver: the device list matching our I2C address
++ * holds bitfield writes (TDM slot setup, boost and protection settings) and
++ * each profile holds bitfield writes applied when entering it (up to the
++ * "default" marker).  Speaker protection runs on a DSP outside the amplifier
++ * and is not supported here.
++ */
++
++#include <linux/bitfield.h>
++#include <linux/delay.h>
++#include <linux/firmware.h>
++#include <linux/gpio/consumer.h>
++#include <linux/i2c.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/regmap.h>
++#include <linux/regulator/consumer.h>
++#include <linux/unaligned.h>
++#include <sound/pcm_params.h>
++#include <sound/soc.h>
++
++#define TFA9873_SYS_CTRL0	0x00
++#define  TFA9873_PWDN		BIT(0)
++#define  TFA9873_I2CR		BIT(1)
++#define  TFA9873_AMPE		BIT(3)
++#define TFA9873_SYS_CTRL1	0x01
++#define  TFA9873_MANSCONF	BIT(2)
++#define TFA9873_AUDIO_CTR	0x02
++#define  TFA9873_AUDFS_MSK	GENMASK(3, 0)
++#define TFA9873_REVISIONNUMBER	0x03
++#define TFA9873_STATUS0		0x10
++#define TFA9873_STATUS1		0x11
++#define TFA9873_STATUS3		0x13
++#define TFA9873_STATE		0x14
++#define TFA9873_TDM_CONFIG0	0x20
++#define  TFA9873_TDME		BIT(4)
++#define  TFA9873_TDMCLINV	BIT(6)
++#define  TFA9873_TDMNBCK_MSK	GENMASK(15, 12)
++#define TFA9873_TDM_CONFIG1	0x21
++#define  TFA9873_TDMSLOTS_MSK	GENMASK(3, 0)
++#define  TFA9873_TDMSLLN_MSK	GENMASK(8, 4)
++#define  TFA9873_TDMBRMG_MSK	GENMASK(13, 9)
++#define  TFA9873_TDMDEL		BIT(14)
++#define TFA9873_TDM_CONFIG2	0x22
++#define  TFA9873_TDMSSIZE_MSK	GENMASK(6, 2)
++#define TFA9873_TDM_CONFIG3	0x23
++#define  TFA9873_TDMSPKE	BIT(0)
++
++#define TFA9873_REV		0x73
++#define TFA9874_REV		0x74
++
++struct tfa_reg_val {
++	u8 reg;
++	u16 val;
++};
++
++/* "optimal settings" of the NXP reference driver, per full revision */
++static const struct tfa_reg_val tfa9874_a0[] = {
++	{ 0x02, 0x22a8 }, { 0x51, 0x0020 }, { 0x52, 0x57dc }, { 0x58, 0x16a4 },
++	{ 0x61, 0x0110 }, { 0x66, 0x0701 }, { 0x6f, 0x00a3 }, { 0x70, 0x07f8 },
++	{ 0x73, 0x0007 }, { 0x74, 0x5068 }, { 0x75, 0x0d28 }, { 0x83, 0x0594 },
++	{ 0x84, 0x0001 }, { 0x85, 0x0001 }, { 0x88, 0x0000 }, { 0xc4, 0x2001 },
++};
++
++static const struct tfa_reg_val tfa9874_b0[] = {
++	{ 0x02, 0x22a8 }, { 0x51, 0x0020 }, { 0x52, 0x57dc }, { 0x58, 0x16a4 },
++	{ 0x61, 0x0110 }, { 0x66, 0x0701 }, { 0x6f, 0x00a3 }, { 0x70, 0x07f8 },
++	{ 0x73, 0x0047 }, { 0x74, 0x5068 }, { 0x75, 0x0d28 }, { 0x83, 0x0595 },
++	{ 0x84, 0x0001 }, { 0x85, 0x0001 }, { 0x88, 0x0000 }, { 0xc4, 0x2001 },
++};
++
++static const struct tfa_reg_val tfa9874_c0[] = {
++	{ 0x02, 0x22c8 }, { 0x52, 0x57dc }, { 0x53, 0x003e }, { 0x56, 0x0400 },
++	{ 0x61, 0x0110 }, { 0x6f, 0x00a5 }, { 0x70, 0x07f8 }, { 0x73, 0x0047 },
++	{ 0x74, 0x5098 }, { 0x75, 0x8d28 }, { 0x80, 0x0000 }, { 0x83, 0x0799 },
++	{ 0x84, 0x0081 },
++};
++
++/* container descriptor types */
++#define DSC_PROFILE		1
++#define DSC_DEFAULT		17
++#define DSC_BITFIELD		16
++
++struct tfa_bf {
++	u16 value;
++	u16 field;	/* reg << 8 | pos << 4 | (len - 1) */
++};
++
++struct tfa9873 {
++	struct device *dev;
++	struct regmap *regmap;
++	struct gpio_desc *reset;
++	struct gpio_desc *spk_sw;
++	unsigned int rev;
++	const struct tfa_reg_val *opt;
++	unsigned int num_opt;
++	struct tfa_bf *init;
++	unsigned int num_init;
++	struct tfa_bf *prof;
++	unsigned int num_prof;
++	unsigned int rate;
++	unsigned int width;
++	unsigned int channels;
++	bool unmute_pending;
++};
++
++static const unsigned int tfa9873_rates[] = {
++	8000, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 96000,
++};
++
++static int tfa9873_write_bf(struct tfa9873 *tfa, const struct tfa_bf *bf)
++{
++	unsigned int reg = bf->field >> 8;
++	unsigned int pos = (bf->field >> 4) & 0xf;
++	unsigned int len = (bf->field & 0xf) + 1;
++	unsigned int mask = GENMASK(pos + len - 1, pos);
++
++	return regmap_update_bits(tfa->regmap, reg, mask, bf->value << pos);
++}
++
++static void tfa9873_write_list(struct tfa9873 *tfa, const struct tfa_bf *l,
++			       unsigned int n)
++{
++	unsigned int i;
++
++	for (i = 0; i < n; i++)
++		tfa9873_write_bf(tfa, &l[i]);
++}
++
++/* Unlock the hidden registers and apply the revision specific settings. */
++static void tfa9873_apply_optimal(struct tfa9873 *tfa)
++{
++	unsigned int val, i;
++
++	if (!tfa->num_opt)
++		return;
++
++	regmap_write(tfa->regmap, 0x0f, 0x5a6b);
++	regmap_read(tfa->regmap, 0xfb, &val);
++	regmap_write(tfa->regmap, 0xa0, val ^ 0x005a);
++	/* key2 */
++	regmap_write(tfa->regmap, 0x0f, 0x5a6b);
++	regmap_write(tfa->regmap, 0xa1, 0x5a);
++	regmap_write(tfa->regmap, 0x0f, 0);
++
++	for (i = 0; i < tfa->num_opt; i++)
++		regmap_write(tfa->regmap, tfa->opt[i].reg, tfa->opt[i].val);
++}
++
++/*
++ * The stock container is tuned for 96 kHz / 32-bit / 2 slots.  The mainline
++ * SM8250 machine driver fixes the TFA backend to 48 kHz / S16_LE / 2ch, so
++ * the stream parameters must be applied after the container settings.
++ */
++static int tfa9873_set_tdm_params(struct tfa9873 *tfa)
++{
++	unsigned int nbck, slot_len, sample_size, bits_remaining;
++	unsigned int sr;
++	int ret;
++
++	switch (tfa->width) {
++	case 16:
++		nbck = 0;
++		slot_len = 15;
++		sample_size = 15;
++		break;
++	case 24:
++		nbck = 2;
++		slot_len = 31;
++		sample_size = 23;
++		break;
++	case 32:
++		nbck = 2;
++		slot_len = 31;
++		sample_size = 31;
++		break;
++	default:
++		return -EINVAL;
++	}
++
++	if (tfa->channels < 1 || tfa->channels > 4)
++		return -EINVAL;
++
++	for (sr = 0; sr < ARRAY_SIZE(tfa9873_rates); sr++)
++		if (tfa9873_rates[sr] == tfa->rate)
++			break;
++	if (sr == ARRAY_SIZE(tfa9873_rates))
++		return -EINVAL;
++
++	bits_remaining = slot_len - sample_size;
++
++	ret = regmap_update_bits(tfa->regmap, TFA9873_AUDIO_CTR,
++				 TFA9873_AUDFS_MSK, sr);
++	if (ret)
++		return ret;
++
++	ret = regmap_update_bits(tfa->regmap, TFA9873_TDM_CONFIG0,
++				 TFA9873_TDMNBCK_MSK | TFA9873_TDME |
++				 TFA9873_TDMCLINV,
++				 FIELD_PREP(TFA9873_TDMNBCK_MSK, nbck) |
++				 TFA9873_TDME);
++	if (ret)
++		return ret;
++
++	ret = regmap_update_bits(tfa->regmap, TFA9873_TDM_CONFIG1,
++				 TFA9873_TDMSLOTS_MSK | TFA9873_TDMSLLN_MSK |
++				 TFA9873_TDMBRMG_MSK | TFA9873_TDMDEL,
++				 FIELD_PREP(TFA9873_TDMSLOTS_MSK,
++					    tfa->channels - 1) |
++				 FIELD_PREP(TFA9873_TDMSLLN_MSK, slot_len) |
++				 FIELD_PREP(TFA9873_TDMBRMG_MSK,
++					    bits_remaining) |
++				 TFA9873_TDMDEL);
++	if (ret)
++		return ret;
++
++	ret = regmap_update_bits(tfa->regmap, TFA9873_TDM_CONFIG2,
++				 TFA9873_TDMSSIZE_MSK,
++				 FIELD_PREP(TFA9873_TDMSSIZE_MSK,
++					    sample_size));
++	if (ret)
++		return ret;
++
++	return regmap_set_bits(tfa->regmap, TFA9873_TDM_CONFIG3,
++			       TFA9873_TDMSPKE);
++}
++
++static void tfa9873_wait_clks(struct tfa9873 *tfa)
++{
++	unsigned int val = 0;
++	int i;
++
++	for (i = 0; i < 20; i++) {
++		if (!regmap_read(tfa->regmap, TFA9873_STATUS1, &val) &&
++		    (val & BIT(7)))
++			return;
++		usleep_range(1000, 2000);
++	}
++	dev_dbg(tfa->dev, "CLKS not set yet, status1=%04x\n", val);
++}
++
++static int tfa9873_power_on(struct tfa9873 *tfa)
++{
++	unsigned int st[4];
++	int ret;
++
++	tfa9873_apply_optimal(tfa);
++
++	/*
++	 * (Re)apply the board settings. No I2CR soft reset here: the chip
++	 * drops I2C writes for a while after it, losing part of the setup.
++	 */
++	tfa9873_write_list(tfa, tfa->init, tfa->num_init);
++	tfa9873_write_list(tfa, tfa->prof, tfa->num_prof);
++
++	/*
++	 * The container's "stereo" profile selects LPM1MODE=2 on both
++	 * amplifiers.  The board's normal single-speaker profiles
++	 * ("left"/"right") leave LPM1MODE=0.  LPM1MODE=2 produces an
++	 * audible ~8.4 kHz whine on this board, so clear that field.
++	 */
++	regmap_update_bits(tfa->regmap, 0x64, GENMASK(15, 14), 0);
++
++	ret = tfa9873_set_tdm_params(tfa);
++	if (ret)
++		return ret;
++
++	/*
++	 * GPIO127 is the RCV speaker switch.  The stock driver drives it low
++	 * for stereo and high only for the handset profile; this driver only
++	 * implements stereo, so keep it low.
++	 */
++	gpiod_set_value_cansleep(tfa->spk_sw, 0);
++	regmap_set_bits(tfa->regmap, TFA9873_SYS_CTRL1, TFA9873_MANSCONF);
++	/* Leave power-down first: the amplifier enable is ignored while PWDN=1. */
++	ret = regmap_clear_bits(tfa->regmap, TFA9873_SYS_CTRL0, TFA9873_PWDN);
++	if (!ret) {
++		tfa9873_wait_clks(tfa);
++		if (tfa->unmute_pending)
++			ret = regmap_set_bits(tfa->regmap, TFA9873_SYS_CTRL0,
++					      TFA9873_AMPE);
++	}
++
++	regmap_read(tfa->regmap, TFA9873_STATUS0, &st[0]);
++	regmap_read(tfa->regmap, TFA9873_STATUS1, &st[1]);
++	regmap_read(tfa->regmap, TFA9873_STATUS3, &st[2]);
++	regmap_read(tfa->regmap, TFA9873_STATE, &st[3]);
++	dev_dbg(tfa->dev, "on: status %04x %04x %04x state %04x\n",
++		st[0], st[1], st[2], st[3]);
++	return ret;
++}
++
++static int tfa9873_spk_event(struct snd_soc_dapm_widget *w,
++			     struct snd_kcontrol *kcontrol, int event)
++{
++	struct snd_soc_component *c = snd_soc_dapm_to_component(w->dapm);
++	struct tfa9873 *tfa = snd_soc_component_get_drvdata(c);
++
++	dev_dbg(tfa->dev, "amp event %#x\n", event);
++	if (SND_SOC_DAPM_EVENT_ON(event))
++		return tfa9873_power_on(tfa);
++
++	regmap_clear_bits(tfa->regmap, TFA9873_SYS_CTRL0, TFA9873_AMPE);
++	regmap_set_bits(tfa->regmap, TFA9873_SYS_CTRL0, TFA9873_PWDN);
++	tfa->unmute_pending = false;
++	gpiod_set_value_cansleep(tfa->spk_sw, 0);
++	return 0;
++}
++
++static const struct snd_soc_dapm_widget tfa9873_dapm_widgets[] = {
++	SND_SOC_DAPM_SPK("Speaker", NULL),
++	SND_SOC_DAPM_OUT_DRV_E("Amp", SND_SOC_NOPM, 0, 0, NULL, 0,
++			       tfa9873_spk_event,
++			       SND_SOC_DAPM_POST_PMU | SND_SOC_DAPM_PRE_PMD),
++	SND_SOC_DAPM_AIF_IN("AIFINL", "Playback", 0, SND_SOC_NOPM, 0, 0),
++};
++
++static const struct snd_soc_dapm_route tfa9873_dapm_routes[] = {
++	{ "Amp", NULL, "AIFINL" },
++	{ "Speaker", NULL, "Amp" },
++};
++
++static int tfa9873_mute(struct snd_soc_dai *dai, int mute, int stream)
++{
++	struct tfa9873 *tfa = snd_soc_component_get_drvdata(dai->component);
++	unsigned int st[4];
++	unsigned int ctrl;
++
++	if (stream != SNDRV_PCM_STREAM_PLAYBACK)
++		return 0;
++
++	if (mute) {
++		tfa->unmute_pending = false;
++		return regmap_clear_bits(tfa->regmap, TFA9873_SYS_CTRL0,
++					 TFA9873_AMPE);
++	}
++
++	tfa->unmute_pending = true;
++	regmap_read(tfa->regmap, TFA9873_SYS_CTRL0, &ctrl);
++	if (!(ctrl & TFA9873_PWDN))
++		regmap_set_bits(tfa->regmap, TFA9873_SYS_CTRL0, TFA9873_AMPE);
++
++	/* the clocks run now: report where the state machine got */
++	msleep(20);
++	regmap_read(tfa->regmap, TFA9873_STATUS0, &st[0]);
++	regmap_read(tfa->regmap, TFA9873_STATUS1, &st[1]);
++	regmap_read(tfa->regmap, TFA9873_STATUS3, &st[2]);
++	regmap_read(tfa->regmap, TFA9873_STATE, &st[3]);
++	dev_dbg(tfa->dev, "running: status %04x %04x %04x state %04x\n",
++		st[0], st[1], st[2], st[3]);
++	return 0;
++}
++
++static int tfa9873_set_fmt(struct snd_soc_dai *dai, unsigned int fmt)
++{
++	if ((fmt & SND_SOC_DAIFMT_CLOCK_PROVIDER_MASK) != SND_SOC_DAIFMT_CBC_CFC)
++		return -EINVAL;
++	if ((fmt & SND_SOC_DAIFMT_FORMAT_MASK) != SND_SOC_DAIFMT_I2S)
++		return -EINVAL;
++	if ((fmt & SND_SOC_DAIFMT_INV_MASK) != SND_SOC_DAIFMT_NB_NF)
++		return -EINVAL;
++	return 0;
++}
++
++static int tfa9873_hw_params(struct snd_pcm_substream *substream,
++			     struct snd_pcm_hw_params *params,
++			     struct snd_soc_dai *dai)
++{
++	struct tfa9873 *tfa = snd_soc_component_get_drvdata(dai->component);
++
++	tfa->rate = params_rate(params);
++	tfa->width = params_width(params);
++	tfa->channels = params_channels(params);
++
++	return tfa9873_set_tdm_params(tfa);
++}
++
++static const struct snd_soc_dai_ops tfa9873_dai_ops = {
++	.set_fmt = tfa9873_set_fmt,
++	.hw_params = tfa9873_hw_params,
++	.mute_stream = tfa9873_mute,
++	.no_capture_mute = 1,
++};
++
++static struct snd_soc_dai_driver tfa9873_dai = {
++	.name = "tfa9873-hifi",
++	.playback = {
++		.stream_name = "Playback",
++		.channels_min = 1,
++		.channels_max = 2,
++		.rates = SNDRV_PCM_RATE_48000 | SNDRV_PCM_RATE_96000,
++		.formats = SNDRV_PCM_FMTBIT_S16_LE | SNDRV_PCM_FMTBIT_S24_LE |
++			   SNDRV_PCM_FMTBIT_S32_LE,
++	},
++	.ops = &tfa9873_dai_ops,
++};
++
++static const struct snd_soc_component_driver tfa9873_component = {
++	.dapm_widgets = tfa9873_dapm_widgets,
++	.num_dapm_widgets = ARRAY_SIZE(tfa9873_dapm_widgets),
++	.dapm_routes = tfa9873_dapm_routes,
++	.num_dapm_routes = ARRAY_SIZE(tfa9873_dapm_routes),
++	.use_pmdown_time = 1,
++	.endianness = 1,
++};
++
++static const struct regmap_config tfa9873_regmap = {
++	.reg_bits = 8,
++	.val_bits = 16,
++	.max_register = 0xff,
++	.val_format_endian = REGMAP_ENDIAN_BIG,
++	.cache_type = REGCACHE_NONE,
++};
++
++/* ---- container parsing ---- */
++
++static const void *cnt_ptr(const struct firmware *fw, u32 desc, u32 len)
++{
++	u32 ofs = desc & 0xffffff;
++
++	if (ofs + len > fw->size)
++		return NULL;
++	return fw->data + ofs;
++}
++
++static const char *cnt_str(const struct firmware *fw, u32 desc)
++{
++	const char *s = cnt_ptr(fw, desc, 1);
++
++	if (!s || !strnlen(s, fw->size - (desc & 0xffffff)))
++		return "";
++	return s;
++}
++
++/* Collect bitfield items of a list, stopping at a "default" marker. */
++static int cnt_collect(struct tfa9873 *tfa, const struct firmware *fw,
++		       const __le32 *items, unsigned int n,
++		       struct tfa_bf **out, unsigned int *num)
++{
++	struct tfa_bf *l;
++	unsigned int i, k = 0;
++
++	l = devm_kcalloc(tfa->dev, n, sizeof(*l), GFP_KERNEL);
++	if (!l)
++		return -ENOMEM;
++
++	for (i = 0; i < n; i++) {
++		u32 d = le32_to_cpu(items[i]);
++		const __le16 *bf;
++
++		if (d >> 24 == DSC_DEFAULT)
++			break;
++		if (d >> 24 != DSC_BITFIELD)
++			continue;
++		bf = cnt_ptr(fw, d, 4);
++		if (!bf)
++			return -EINVAL;
++		l[k].value = le16_to_cpu(bf[0]);
++		l[k].field = le16_to_cpu(bf[1]);
++		k++;
++	}
++	*out = l;
++	*num = k;
++	return 0;
++}
++
++static int tfa9873_parse_container(struct tfa9873 *tfa,
++				   const struct firmware *fw, u8 addr,
++				   const char *profile)
++{
++	const u8 *d = fw->data;
++	unsigned int ndev, i, j;
++
++	/* header: id[2] ver[2] sub[2] size rev... ndev @40, index @46 */
++	if (fw->size < 46 || memcmp(d, "PM", 2))
++		return -EINVAL;
++	ndev = get_unaligned_le16(d + 40);
++
++	for (i = 0; i < ndev; i++) {
++		u32 desc = get_unaligned_le32(d + 46 + 4 * i);
++		const u8 *dev = cnt_ptr(fw, desc, 12);
++		const __le32 *items;
++		unsigned int n;
++		int ret;
++
++		if (!dev || dev[2] != addr)
++			continue;
++		n = dev[0];
++		items = cnt_ptr(fw, desc + 12, 4 * n);
++		if (!items)
++			return -EINVAL;
++
++		ret = cnt_collect(tfa, fw, items, n, &tfa->init,
++				  &tfa->num_init);
++		if (ret)
++			return ret;
++
++		for (j = 0; j < n; j++) {
++			u32 p = le32_to_cpu(items[j]);
++			const u8 *pl = cnt_ptr(fw, p, 8);
++			unsigned int pn;
++
++			if (p >> 24 != DSC_PROFILE || !pl)
++				continue;
++			if (strcmp(cnt_str(fw, get_unaligned_le32(pl + 4)),
++				   profile))
++				continue;
++			pn = pl[0] - 1;
++			if (!cnt_ptr(fw, p + 8, 4 * pn))
++				return -EINVAL;
++			return cnt_collect(tfa, fw, (const __le32 *)(pl + 8),
++					   pn, &tfa->prof, &tfa->num_prof);
++		}
++		dev_warn(tfa->dev, "no profile '%s'\n", profile);
++		return 0;
++	}
++	return -ENODEV;
++}
++
++static int tfa9873_i2c_probe(struct i2c_client *i2c)
++{
++	struct device *dev = &i2c->dev;
++	const char *fw_name = "tfa98xx.cnt", *profile = "stereo";
++	const struct firmware *fw;
++	struct tfa9873 *tfa;
++	unsigned int rev;
++	int ret;
++
++	tfa = devm_kzalloc(dev, sizeof(*tfa), GFP_KERNEL);
++	if (!tfa)
++		return -ENOMEM;
++	tfa->dev = dev;
++	i2c_set_clientdata(i2c, tfa);
++	tfa->rate = 48000;
++	tfa->width = 16;
++	tfa->channels = 2;
++
++	ret = devm_regulator_get_enable_optional(dev, "vddd");
++	if (ret && ret != -ENODEV)
++		return ret;
++
++	tfa->reset = devm_gpiod_get_optional(dev, "reset", GPIOD_OUT_HIGH);
++	if (IS_ERR(tfa->reset))
++		return PTR_ERR(tfa->reset);
++	tfa->spk_sw = devm_gpiod_get_optional(dev, "spk-sw", GPIOD_OUT_LOW);
++	if (IS_ERR(tfa->spk_sw))
++		return dev_err_probe(dev, PTR_ERR(tfa->spk_sw),
++				     "speaker switch GPIO not found\n");
++	usleep_range(1000, 2000);
++	gpiod_set_value_cansleep(tfa->reset, 0);
++	usleep_range(5000, 6000);
++
++	tfa->regmap = devm_regmap_init_i2c(i2c, &tfa9873_regmap);
++	if (IS_ERR(tfa->regmap))
++		return PTR_ERR(tfa->regmap);
++
++	ret = regmap_read(tfa->regmap, TFA9873_REVISIONNUMBER, &rev);
++	if (ret)
++		return dev_err_probe(dev, ret, "no response\n");
++	if ((rev & 0xff) != (uintptr_t)of_device_get_match_data(dev))
++		return dev_err_probe(dev, -ENODEV, "unknown revision %#x\n", rev);
++	tfa->rev = rev;
++
++	switch (rev) {
++	case 0x0a74:
++		tfa->opt = tfa9874_a0;
++		tfa->num_opt = ARRAY_SIZE(tfa9874_a0);
++		break;
++	case 0x0b74:
++		tfa->opt = tfa9874_b0;
++		tfa->num_opt = ARRAY_SIZE(tfa9874_b0);
++		break;
++	case 0x0c74:
++		tfa->opt = tfa9874_c0;
++		tfa->num_opt = ARRAY_SIZE(tfa9874_c0);
++		break;
++	}
++
++	of_property_read_string(dev->of_node, "firmware-name", &fw_name);
++	ret = request_firmware(&fw, fw_name, dev);
++	if (ret)
++		return dev_err_probe(dev, ret, "container %s\n", fw_name);
++	ret = tfa9873_parse_container(tfa, fw, i2c->addr, profile);
++	release_firmware(fw);
++	if (ret)
++		return dev_err_probe(dev, ret, "no settings for %#x in %s\n",
++				     i2c->addr, fw_name);
++
++	dev_dbg(dev, "TFA98%02x rev %#x, %u init + %u '%s' settings\n",
++		rev & 0xff, rev,
++		tfa->num_init, tfa->num_prof, profile);
++
++	regmap_write(tfa->regmap, TFA9873_SYS_CTRL0, TFA9873_PWDN);
++
++	return devm_snd_soc_register_component(dev, &tfa9873_component,
++					       &tfa9873_dai, 1);
++}
++
++static const struct of_device_id tfa9873_of_match[] = {
++	{ .compatible = "nxp,tfa9873", .data = (void *)TFA9873_REV },
++	{ .compatible = "nxp,tfa9874", .data = (void *)TFA9874_REV },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, tfa9873_of_match);
++
++static struct i2c_driver tfa9873_i2c_driver = {
++	.driver = {
++		.name = "tfa9873",
++		.of_match_table = tfa9873_of_match,
++	},
++	.probe = tfa9873_i2c_probe,
++};
++module_i2c_driver(tfa9873_i2c_driver);
++
++MODULE_DESCRIPTION("NXP TFA9873 speaker amplifier driver");
++MODULE_LICENSE("GPL");
+diff --git a/sound/soc/codecs/wcd938x.c b/sound/soc/codecs/wcd938x.c
+index 9a9ea37ecab36a48afe0ec29f3ab272e7787ad9d..64fbb7b4f23d5ca8a8a38b9a52e577fca43a3eda 100644
+--- a/sound/soc/codecs/wcd938x.c
++++ b/sound/soc/codecs/wcd938x.c
+@@ -2091,8 +2091,17 @@ static void wcd938x_mbhc_get_result_params(struct snd_soc_component *component,
+ 		usleep_range(5000, 5050);
+ 
+ 	if (!c1 || !x1) {
+-		dev_err(component->dev, "Impedance detect ramp error, c1=%d, x1=0x%x\n",
+-			c1, x1);
++		/*
++		 * With an unpopulated/normally-closed jack and no valid
++		 * impedance the ADC can legitimately return the idle code.
++		 * Keep real out-of-range ramp errors visible.
++		 */
++		if (c1 == 3 && !x1)
++			dev_dbg(component->dev, "no measurable jack impedance, c1=%d, x1=0x%x\n",
++				c1, x1);
++		else
++			dev_err(component->dev, "Impedance detect ramp error, c1=%d, x1=0x%x\n",
++				c1, x1);
+ 		goto ramp_down;
+ 	}
+ 	d1 = d1_a[c1];
+diff --git a/sound/soc/qcom/qdsp6/q6adm.c b/sound/soc/qcom/qdsp6/q6adm.c
+index db0ae71f29831fbbd04d68cdf0551523d4ea231d..39d37d797520868ebcbbe922c7677a09d335f30a 100644
+--- a/sound/soc/qcom/qdsp6/q6adm.c
++++ b/sound/soc/qcom/qdsp6/q6adm.c
+@@ -395,7 +395,7 @@ struct q6copp *q6adm_open(struct device *dev, int port_id, int path, int rate,
+ 	copp = q6adm_find_matching_copp(adm, port_id, topology, perf_mode,
+ 				      rate, channel_mode, bit_width, app_type);
+ 	if (copp) {
+-		dev_err(dev, "Found Matching Copp 0x%x\n", copp->copp_idx);
++		dev_dbg(dev, "Found Matching Copp 0x%x\n", copp->copp_idx);
+ 		return copp;
+ 	}
+ 
+diff --git a/sound/soc/qcom/qdsp6/q6asm-dai.c b/sound/soc/qcom/qdsp6/q6asm-dai.c
+index 2866fcf0004d47b9290e5d5a60caeafdbd559f2c..0359bd3bff1031526c8bb33c2d17e35cac6e0ebf 100644
+--- a/sound/soc/qcom/qdsp6/q6asm-dai.c
++++ b/sound/soc/qcom/qdsp6/q6asm-dai.c
+@@ -89,8 +89,7 @@ static const struct snd_pcm_hardware q6asm_dai_hardware_capture = {
+ 				SNDRV_PCM_INFO_MMAP_VALID |
+ 				SNDRV_PCM_INFO_INTERLEAVED |
+ 				SNDRV_PCM_INFO_PAUSE | SNDRV_PCM_INFO_RESUME),
+-	.formats =              (SNDRV_PCM_FMTBIT_S16_LE |
+-				SNDRV_PCM_FMTBIT_S24_LE),
++	.formats =              SNDRV_PCM_FMTBIT_S16_LE,
+ 	.rates =                SNDRV_PCM_RATE_8000_48000,
+ 	.rate_min =             8000,
+ 	.rate_max =             48000,
+@@ -112,11 +111,10 @@ static const struct snd_pcm_hardware q6asm_dai_hardware_playback = {
+ 				SNDRV_PCM_INFO_NO_REWINDS | SNDRV_PCM_INFO_SYNC_APPLPTR |
+ 				SNDRV_PCM_INFO_INTERLEAVED |
+ 				SNDRV_PCM_INFO_PAUSE | SNDRV_PCM_INFO_RESUME),
+-	.formats =              (SNDRV_PCM_FMTBIT_S16_LE |
+-				SNDRV_PCM_FMTBIT_S24_LE),
+-	.rates =                SNDRV_PCM_RATE_8000_192000,
+-	.rate_min =             8000,
+-	.rate_max =             192000,
++	.formats =              SNDRV_PCM_FMTBIT_S16_LE,
++	.rates =                SNDRV_PCM_RATE_96000,
++	.rate_min =             96000,
++	.rate_max =             96000,
+ 	.channels_min =         1,
+ 	.channels_max =         8,
+ 	.buffer_bytes_max =     (PLAYBACK_MAX_NUM_PERIODS *
+@@ -131,27 +129,19 @@ static const struct snd_pcm_hardware q6asm_dai_hardware_playback = {
+ #define Q6ASM_FEDAI_DRIVER(num) { \
+ 		.playback = {						\
+ 			.stream_name = "MultiMedia"#num" Playback",	\
+-			.rates = (SNDRV_PCM_RATE_8000_48000 |		\
+-				  SNDRV_PCM_RATE_12000 |		\
+-				  SNDRV_PCM_RATE_24000 |		\
+-				  SNDRV_PCM_RATE_88200 |		\
+-				  SNDRV_PCM_RATE_96000 |		\
+-				  SNDRV_PCM_RATE_176400 |		\
+-				  SNDRV_PCM_RATE_192000),		\
+-			.formats = (SNDRV_PCM_FMTBIT_S16_LE |		\
+-					SNDRV_PCM_FMTBIT_S24_LE),	\
++			.rates = SNDRV_PCM_RATE_96000,			\
++			.formats = SNDRV_PCM_FMTBIT_S16_LE,		\
+ 			.channels_min = 1,				\
+ 			.channels_max = 8,				\
+-			.rate_min =     8000,				\
+-			.rate_max =	192000,				\
++			.rate_min =     96000,				\
++			.rate_max =	96000,				\
+ 		},							\
+ 		.capture = {						\
+ 			.stream_name = "MultiMedia"#num" Capture",	\
+ 			.rates = (SNDRV_PCM_RATE_8000_48000 |		\
+ 				  SNDRV_PCM_RATE_12000 |		\
+ 				  SNDRV_PCM_RATE_24000),		\
+-			.formats = (SNDRV_PCM_FMTBIT_S16_LE |		\
+-				    SNDRV_PCM_FMTBIT_S24_LE),		\
++			.formats = SNDRV_PCM_FMTBIT_S16_LE,		\
+ 			.channels_min = 1,				\
+ 			.channels_max = 4,				\
+ 			.rate_min =     8000,				\
+@@ -176,6 +166,41 @@ static const struct snd_compr_codec_caps q6asm_compr_caps = {
+ 	.descriptor[0].formats = 0,
+ };
+ 
++/*
++ * Queue the periods the application has written so far. Each period is one
++ * APR packet sent with rpmsg_trysend(), and a burst can fill the small SMD
++ * FIFO (-EAGAIN). That is not an error: stop and retry when the DSP signals
++ * CMD_RUN_DONE or DATA_WRITE_DONE. Caller must hold the PCM stream lock.
++ */
++static int q6asm_dai_queue_playback(struct q6asm_dai_rtd *prtd)
++{
++	struct snd_pcm_runtime *runtime = prtd->substream->runtime;
++	int ret;
++
++	while (prtd->state == Q6ASM_STREAM_RUNNING) {
++		snd_pcm_sframes_t avail =
++			runtime->control->appl_ptr - prtd->queue_ptr;
++
++		if (avail < 0)
++			avail += runtime->boundary;
++		if (avail < runtime->period_size || avail > runtime->buffer_size)
++			break;
++
++		ret = q6asm_write_async(prtd->audio_client, prtd->stream_id,
++				       prtd->pcm_count, 0, 0, 0);
++		if (ret == -EAGAIN)
++			break;
++		if (ret < 0)
++			return ret;
++
++		prtd->queue_ptr += runtime->period_size;
++		if (prtd->queue_ptr >= runtime->boundary)
++			prtd->queue_ptr -= runtime->boundary;
++	}
++
++	return 0;
++}
++
+ static void event_handler(uint32_t opcode, uint32_t token,
+ 			  void *payload, void *priv)
+ {
+@@ -184,11 +209,29 @@ static void event_handler(uint32_t opcode, uint32_t token,
+ 
+ 	switch (opcode) {
+ 	case ASM_CLIENT_EVENT_CMD_RUN_DONE:
++		if (substream &&
++		    substream->stream == SNDRV_PCM_STREAM_PLAYBACK) {
++			scoped_guard(pcm_stream_lock_irqsave, substream) {
++				if (substream->runtime &&
++				    snd_pcm_running(substream) &&
++				    q6asm_dai_queue_playback(prtd) < 0)
++					pr_err_ratelimited("q6asm-dai: Error queuing playback buffer\n");
++			}
++		}
+ 		break;
+ 	case ASM_CLIENT_EVENT_CMD_EOS_DONE:
+ 		break;
+ 	case ASM_CLIENT_EVENT_DATA_WRITE_DONE:
+-		snd_pcm_period_elapsed(substream);
++		if (substream) {
++			scoped_guard(pcm_stream_lock_irqsave, substream) {
++				snd_pcm_period_elapsed_under_stream_lock(substream);
++				/* Push any periods left behind by a full SMD FIFO */
++				if (substream->runtime &&
++				    snd_pcm_running(substream) &&
++				    q6asm_dai_queue_playback(prtd) < 0)
++					pr_err_ratelimited("q6asm-dai: Error queuing playback buffer\n");
++			}
++		}
+ 		break;
+ 	case ASM_CLIENT_EVENT_DATA_READ_DONE:
+ 		snd_pcm_period_elapsed(substream);
+@@ -316,20 +359,13 @@ static int q6asm_dai_ack(struct snd_soc_component *component, struct snd_pcm_sub
+ {
+ 	struct snd_pcm_runtime *runtime = substream->runtime;
+ 	struct q6asm_dai_rtd *prtd = runtime->private_data;
+-	int i, ret = 0, avail_periods;
+-
+-	if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK && prtd->state == Q6ASM_STREAM_RUNNING) {
+-		avail_periods = (runtime->control->appl_ptr - prtd->queue_ptr)/runtime->period_size;
+-		for (i = 0; i < avail_periods; i++) {
+-			ret = q6asm_write_async(prtd->audio_client, prtd->stream_id,
+-					   prtd->pcm_count, 0, 0, 0);
++	int ret = 0;
+ 
+-			if (ret < 0) {
+-				dev_err(component->dev, "Error queuing playback buffer %d\n", ret);
+-				return ret;
+-			}
+-			prtd->queue_ptr += runtime->period_size;
+-		}
++	if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK &&
++	    snd_pcm_running(substream)) {
++		ret = q6asm_dai_queue_playback(prtd);
++		if (ret < 0)
++			dev_err(component->dev, "Error queuing playback buffer %d\n", ret);
+ 	}
+ 
+ 	return ret;
+@@ -348,6 +384,8 @@ static int q6asm_dai_trigger(struct snd_soc_component *component,
+ 	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
+ 		ret = q6asm_run_nowait(prtd->audio_client, prtd->stream_id,
+ 				       0, 0, 0);
++		if (!ret && substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
++			ret = q6asm_dai_queue_playback(prtd);
+ 		break;
+ 	case SNDRV_PCM_TRIGGER_STOP:
+ 		ret = q6asm_cmd_nowait(prtd->audio_client, prtd->stream_id,
+diff --git a/sound/soc/qcom/qdsp6/q6asm.c b/sound/soc/qcom/qdsp6/q6asm.c
+index 8dde9a3b9c7624a82b3aa3495254e308be103b10..1c1480d84898e1ceb50f9044db5f99eeb6b4c0b4 100644
+--- a/sound/soc/qcom/qdsp6/q6asm.c
++++ b/sound/soc/qcom/qdsp6/q6asm.c
+@@ -371,13 +371,16 @@ static int __q6asm_memory_unmap(struct audio_client *ac,
+ static void q6asm_audio_client_free_buf(struct audio_client *ac,
+ 					struct audio_port_data *port)
+ {
++	struct audio_buffer *buf;
+ 	unsigned long flags;
+ 
+ 	spin_lock_irqsave(&ac->lock, flags);
+ 	port->num_periods = 0;
+-	spin_unlock_irqrestore(&ac->lock, flags);
+-	kfree(port->buf);
++	port->dsp_buf = 0;
++	buf = port->buf;
+ 	port->buf = NULL;
++	spin_unlock_irqrestore(&ac->lock, flags);
++	kfree(buf);
+ }
+ 
+ /**
+@@ -1417,6 +1420,10 @@ int q6asm_read(struct audio_client *ac, uint32_t stream_id)
+ 
+ 	spin_lock_irqsave(&ac->lock, flags);
+ 	port = &ac->port[SNDRV_PCM_STREAM_CAPTURE];
++	if (!port->buf || !port->num_periods) {
++		spin_unlock_irqrestore(&ac->lock, flags);
++		return -EINVAL;
++	}
+ 	q6asm_add_hdr(ac, &pkt->hdr, pkt_size, false, stream_id);
+ 	ab = &port->buf[port->dsp_buf];
+ 	pkt->hdr.opcode = ASM_DATA_CMD_READ_V2;
+@@ -1428,16 +1435,16 @@ int q6asm_read(struct audio_client *ac, uint32_t stream_id)
+ 	read->seq_id = port->dsp_buf;
+ 	pkt->hdr.token = port->dsp_buf;
+ 
+-	port->dsp_buf++;
+-
+-	if (port->dsp_buf >= port->num_periods)
+-		port->dsp_buf = 0;
+-
+-	spin_unlock_irqrestore(&ac->lock, flags);
+ 	rc = apr_send_pkt(ac->adev, pkt);
+-	if (rc == pkt_size)
++	if (rc == pkt_size) {
+ 		rc = 0;
+-	else
++		port->dsp_buf++;
++		if (port->dsp_buf >= port->num_periods)
++			port->dsp_buf = 0;
++	}
++	spin_unlock_irqrestore(&ac->lock, flags);
++
++	if (rc)
+ 		pr_err("read op[0x%x]rc[%d]\n", pkt->hdr.opcode, rc);
+ 
+ 	return rc;
+@@ -1531,6 +1538,10 @@ int q6asm_write_async(struct audio_client *ac, uint32_t stream_id, uint32_t len,
+ 
+ 	spin_lock_irqsave(&ac->lock, flags);
+ 	port = &ac->port[SNDRV_PCM_STREAM_PLAYBACK];
++	if (!port->buf || !port->num_periods) {
++		spin_unlock_irqrestore(&ac->lock, flags);
++		return -EINVAL;
++	}
+ 	q6asm_add_hdr(ac, &pkt->hdr, pkt_size, false, stream_id);
+ 
+ 	ab = &port->buf[port->dsp_buf];
+@@ -1547,15 +1558,14 @@ int q6asm_write_async(struct audio_client *ac, uint32_t stream_id, uint32_t len,
+ 
+ 	write->flags = wflags;
+ 
+-	port->dsp_buf++;
+-
+-	if (port->dsp_buf >= port->num_periods)
+-		port->dsp_buf = 0;
+-
+-	spin_unlock_irqrestore(&ac->lock, flags);
+ 	rc = apr_send_pkt(ac->adev, pkt);
+-	if (rc == pkt_size)
++	if (rc == pkt_size) {
+ 		rc = 0;
++		port->dsp_buf++;
++		if (port->dsp_buf >= port->num_periods)
++			port->dsp_buf = 0;
++	}
++	spin_unlock_irqrestore(&ac->lock, flags);
+ 
+ 	return rc;
+ }
+diff --git a/sound/soc/qcom/qdsp6/q6routing.c b/sound/soc/qcom/qdsp6/q6routing.c
+index d076c99f197fb1ce2a754ed18e25c54a6a13b5ee..b4554ba53893d7983f95328ec407500810cbb0b3 100644
+--- a/sound/soc/qcom/qdsp6/q6routing.c
++++ b/sound/soc/qcom/qdsp6/q6routing.c
+@@ -1159,6 +1159,9 @@ static int routing_hw_params(struct snd_soc_component *component,
+ 	case SNDRV_PCM_FORMAT_S24_LE:
+ 			session->bits_per_sample = 24;
+ 		break;
++	case SNDRV_PCM_FORMAT_S32_LE:
++			session->bits_per_sample = 32;
++		break;
+ 	default:
+ 		break;
+ 	}
+diff --git a/sound/soc/qcom/sm8250.c b/sound/soc/qcom/sm8250.c
+index 76dc3a3f4a312aad630e9a33189c469f72cb6f9f..8246b99d671a8089755f68fb0e70c1eb5af95c2d 100644
+--- a/sound/soc/qcom/sm8250.c
++++ b/sound/soc/qcom/sm8250.c
+@@ -17,6 +17,7 @@
+ #include "sdw.h"
+ 
+ #define MI2S_BCLK_RATE		1536000
++#define MI2S_BCLK_RATE_96K32	6144000
+ 
+ struct sm8250_snd_data {
+ 	bool stream_prepared[AFE_PORT_MAX];
+@@ -58,15 +59,25 @@ static void sm8250_snd_exit(struct snd_soc_pcm_runtime *rtd)
+ static int sm8250_be_hw_params_fixup(struct snd_soc_pcm_runtime *rtd,
+ 				     struct snd_pcm_hw_params *params)
+ {
++	struct snd_soc_dai *cpu_dai = snd_soc_rtd_to_cpu(rtd, 0);
+ 	struct snd_interval *rate = hw_param_interval(params,
+ 					SNDRV_PCM_HW_PARAM_RATE);
+ 	struct snd_interval *channels = hw_param_interval(params,
+ 					SNDRV_PCM_HW_PARAM_CHANNELS);
+ 	struct snd_mask *fmt = hw_param_mask(params, SNDRV_PCM_HW_PARAM_FORMAT);
+ 
+-	rate->min = rate->max = 48000;
+ 	channels->min = channels->max = 2;
+-	snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S16_LE);
++
++	if (cpu_dai->id == TERTIARY_MI2S_RX) {
++		/* munch TFA9874: stock TERT_MI2S_RX is 96 kHz / S32_LE / 2ch. */
++		rate->min = rate->max = 96000;
++		snd_mask_none(fmt);
++		snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S32_LE);
++	} else {
++		rate->min = rate->max = 48000;
++		snd_mask_none(fmt);
++		snd_mask_set_format(fmt, SNDRV_PCM_FORMAT_S16_LE);
++	}
+ 
+ 	return 0;
+ }
+@@ -100,7 +111,7 @@ static int sm8250_snd_startup(struct snd_pcm_substream *substream)
+ 		codec_dai_fmt |= SND_SOC_DAIFMT_NB_NF | SND_SOC_DAIFMT_I2S;
+ 		snd_soc_dai_set_sysclk(cpu_dai,
+ 			Q6AFE_LPASS_CLK_ID_TER_MI2S_IBIT,
+-			MI2S_BCLK_RATE, SNDRV_PCM_STREAM_PLAYBACK);
++			MI2S_BCLK_RATE_96K32, SNDRV_PCM_STREAM_PLAYBACK);
+ 		snd_soc_dai_set_fmt(cpu_dai, fmt);
+ 		snd_soc_dai_set_fmt(codec_dai, codec_dai_fmt);
+ 		break;
+diff --git a/sound/soc/soc-pcm.c b/sound/soc/soc-pcm.c
+index 3137c091bdb889dcbf4cca2ce20398ec9297116a..7257a522788053c915f1f13fef43d2bd13fb8b1d 100644
+--- a/sound/soc/soc-pcm.c
++++ b/sound/soc/soc-pcm.c
+@@ -2902,10 +2902,13 @@ static int dpcm_fe_dai_open(struct snd_pcm_substream *fe_substream)
+ 
+ 	/* There is no point starting up this FE if there are no BEs. */
+ 	if (list_empty(&fe->dpcm[stream].be_clients)) {
+-		/* dev_err_once() for visibility, dev_dbg() for debugging UCM profiles. */
+-		dev_err_once(fe->dev, "ASoC: no backend DAIs enabled for %s, possibly missing ALSA mixer-based routing or UCM profile\n",
+-			     fe->dai_link->name);
+-		dev_dbg(fe->dev, "ASoC: no backend DAIs enabled for %s\n", fe->dai_link->name);
++		/*
++		 * Userspace routinely probes every PCM before applying a UCM
++		 * route; returning -EINVAL is sufficient, the attempt to open
++		 * an unused front-end is not a kernel error.
++		 */
++		dev_dbg(fe->dev, "ASoC: no backend DAIs enabled for %s\n",
++			fe->dai_link->name);
+ 
+ 		ret = -EINVAL;
+ 		goto put_path;
+-- 
+2.56.0.windows.1
+
+
+From 114b8bacf0bf25fbf697a5d044c758d8fa2cd2a2 Mon Sep 17 00:00:00 2001
+From: River Zhou <riverzhou2000@163.com>
+Date: Tue, 22 Dec 2026 07:58:36 +0800
+Subject: [PATCH 13/13] qcom: munch: silence recoverable q6afe devote and H4
+ init noise
+
+Handle the generic APR basic response for DEVOTE requests instead of logging Unknown cmd; treat a transient UART frame sync error during QCA ROM boot as debug.
+---
+ drivers/bluetooth/hci_h4.c   | 10 +++++++++-
+ sound/soc/qcom/qdsp6/q6afe.c |  7 +++++++
+ 2 files changed, 16 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/bluetooth/hci_h4.c b/drivers/bluetooth/hci_h4.c
+index cbdf51458ec3c447fe708746e421292a3422f2e1..65c0081ede315b7e9ad66b5378cf89971f1f361b 100644
+--- a/drivers/bluetooth/hci_h4.c
++++ b/drivers/bluetooth/hci_h4.c
+@@ -118,7 +118,15 @@ static int h4_recv(struct hci_uart *hu, const void *data, int count)
+ 				 ARRAY_SIZE(h4_recv_pkts));
+ 	if (IS_ERR(h4->rx_skb)) {
+ 		int err = PTR_ERR(h4->rx_skb);
+-		bt_dev_err(hu->hdev, "Frame reassembly failed (%d)", err);
++		/*
++		 * QCA ROM boot can emit stray bytes before the H4 stream is
++		 * synchronized.  The state was reset above and setup continues,
++		 * so only real protocol errors should be logged as errors.
++		 */
++		if (err == -EILSEQ)
++			bt_dev_dbg(hu->hdev, "Frame reassembly failed (%d)", err);
++		else
++			bt_dev_err(hu->hdev, "Frame reassembly failed (%d)", err);
+ 		h4->rx_skb = NULL;
+ 		return err;
+ 	}
+diff --git a/sound/soc/qcom/qdsp6/q6afe.c b/sound/soc/qcom/qdsp6/q6afe.c
+index 9ac51c304ead018394a8dfec44691446499f37cd..4907528e3d00188a81fc46198aeea414e0594839 100644
+--- a/sound/soc/qcom/qdsp6/q6afe.c
++++ b/sound/soc/qcom/qdsp6/q6afe.c
+@@ -1024,6 +1024,13 @@ static int q6afe_callback(struct apr_device *adev, const struct apr_resp_pkt *da
+ 				res->opcode, res->status);
+ 		}
+ 		switch (res->opcode) {
++		case AFE_CMD_REMOTE_LPASS_CORE_HW_DEVOTE_REQUEST:
++			/*
++			 * A successful DEVOTE command is acknowledged with a
++			 * generic APR basic response and has no local waiter;
++			 * the vote response path uses its own opcode above.
++			 */
++			break;
+ 		case AFE_PORT_CMD_SET_PARAM_V2:
+ 		case AFE_PORT_CMD_DEVICE_STOP:
+ 		case AFE_PORT_CMD_DEVICE_START:
+-- 
+2.56.0.windows.1
+

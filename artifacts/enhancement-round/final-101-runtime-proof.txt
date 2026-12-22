@@ -1,0 +1,42 @@
+=== DATE
+2026年 12月 21日 星期一 23:58:28 UTC
+=== UNAME
+Linux munch-ubuntu 7.3.10-munch-ubuntu-lean #101 SMP PREEMPT Tue Dec 22 07:53:00 CST 2026 aarch64 GNU/Linux
+=== KERNEL CODE IOMEM
+  a0200000-a1f9ffff : Kernel code
+  a2140000-a2d9ffff : Kernel data
+=== CMDLINE_SLOT
+androidboot.slot_suffix=_a
+irqchip.gicv3_nolpi=1
+=== SYSTEMD
+running
+=== DMESG_WARN_ERR COUNT
+0
+=== AUDIO
+ 0 [xiaomimunchWCD9]: sm8250 - xiaomi-munch-WCD9380-TFA9874
+                      xiaomi-munch-WCD9380-TFA9874
+=== WIFI
+Connected to c2:42:87:30:1f:60 (on wlp1s0)
+	SSID: ttslow5G
+=== DISPLAY
+/sys/class/drm/card1-DSI-1/status=connected
+=== GPU
+305000000
+=== SLOT
+Current slot: _a
+	Active      : 1
+	Successful  : 1
+	Bootable    : 1
+	Active      : 0
+	Successful  : 1
+	Bootable    : 1
+=== LOGIND
+t 1000000
+=== MARK_SERVICE
+ActiveState=active
+UnitFileState=enabled
+Result=success
+=== DISTRO_UNIT
+LoadState=masked
+UnitFileState=masked
+=== TEST_LEFTOVERS

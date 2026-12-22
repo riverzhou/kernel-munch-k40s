@@ -1,0 +1,127 @@
+#!/bin/busybox sh
+# K40S munch Ubuntu 26.04.1 RAM-boot init.
+# Brings up the verified RNDIS-first + ACM gadget and debug access, then hands
+# PID 1 to the Ubuntu systemd located in the same initramfs root filesystem.
+# No flash, userdata, or Android filesystem is mounted or written.
+BB=/bin/busybox
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+$BB --install -s /run/k40s-bb 2>/dev/null || true
+$BB mkdir -p /dev /proc /sys /sys/kernel/config /sys/fs/cgroup /dev/pts /dev/shm /run /tmp /var/lib/misc /etc
+$BB mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
+$BB mkdir -p /dev/pts /dev/shm
+$BB mount -t devpts -o gid=5,mode=620,ptmxmode=666 devpts /dev/pts 2>/dev/null || true
+$BB mount -t proc proc /proc 2>/dev/null || true
+$BB mount -t sysfs sysfs /sys 2>/dev/null || true
+$BB mount -t configfs none /sys/kernel/config 2>/dev/null || true
+$BB mount -t tmpfs -o mode=755 tmpfs /run 2>/dev/null || true
+$BB mount -t tmpfs -o mode=1777 tmpfs /tmp 2>/dev/null || true
+$BB mkdir -p /run/k40s-bb /run/lock /run/log
+
+printf '\n============================================================\nK40S munch / Ubuntu 26.04.1 ARM64 / Linux 7.3.10\nRAM-BOOT INIT -> USB RNDIS-first + ACM -> systemd PID 1\n============================================================\n' > /dev/tty0 2>/dev/null || true
+cat /proc/version > /dev/tty0 2>/dev/null || true
+
+$BB mkdir -p /sys/kernel/config/usb_gadget/g1
+cd /sys/kernel/config/usb_gadget/g1 || { echo 'GADGET_ERROR no configfs' > /dev/tty0; exec /bin/busybox sh; }
+echo 0x1d6b > idVendor
+echo 0x0106 > idProduct
+echo 0xEF > bDeviceClass
+echo 0x02 > bDeviceSubClass
+echo 0x01 > bDeviceProtocol
+$BB mkdir -p strings/0x409
+echo munch-7310-net-first > strings/0x409/serialnumber
+echo Xiaomi > strings/0x409/manufacturer
+echo "K40S Ubuntu 26.04.1 RNDIS first + ACM" > strings/0x409/product
+$BB mkdir -p configs/c.1/strings/0x409
+echo "RNDIS Network + ACM Serial" > configs/c.1/strings/0x409/configuration
+echo 250 > configs/c.1/MaxPower
+if ! $BB mkdir -p functions/rndis.usb0 2>/dev/null || ! $BB mkdir -p functions/acm.usb0 2>/dev/null; then
+    echo 'GADGET_ERROR function unavailable' > /dev/tty0
+    exec /bin/busybox sh
+fi
+echo RNDIS > functions/rndis.usb0/os_desc/interface.rndis/compatible_id
+echo 5162001 > functions/rndis.usb0/os_desc/interface.rndis/sub_compatible_id
+echo 34:c9:f0:11:40:d1 > functions/rndis.usb0/host_addr 2>/dev/null || true
+echo 34:c9:f0:11:40:d0 > functions/rndis.usb0/dev_addr 2>/dev/null || true
+$BB ln -sf functions/rndis.usb0 configs/c.1/ 2>/dev/null || true
+$BB ln -sf functions/acm.usb0 configs/c.1/ 2>/dev/null || true
+echo 0xcd > os_desc/b_vendor_code
+echo MSFT100 > os_desc/qw_sign
+echo 1 > os_desc/use
+$BB ln -s configs/c.1 os_desc/ 2>/dev/null || true
+
+UDC=""
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    UDC=$($BB ls /sys/class/udc 2>/dev/null | $BB head -n 1)
+    [ -n "$UDC" ] && break
+    $BB sleep 1
+done
+if [ -n "$UDC" ]; then echo "$UDC" > UDC 2>/dev/null; fi
+cd /
+
+IFACE=""
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    for candidate in usb0 rndis0 eth0; do
+        if [ -d "/sys/class/net/$candidate" ]; then IFACE="$candidate"; break 2; fi
+    done
+    $BB sleep 1
+done
+if [ -n "$IFACE" ]; then
+    $BB ifconfig "$IFACE" 172.16.42.1 netmask 255.255.255.0 up 2>/dev/null || true
+    $BB ifconfig "$IFACE:0" 169.254.42.1 netmask 255.255.0.0 up 2>/dev/null || true
+    printf 'start 172.16.42.10\nend 172.16.42.30\ninterface %s\nlease_file /var/lib/misc/udhcpd.leases\noption subnet 255.255.255.0\noption router 172.16.42.1\n' "$IFACE" > /etc/udhcpd.conf
+    $BB touch /var/lib/misc/udhcpd.leases
+    $BB udhcpd -I "$IFACE" /etc/udhcpd.conf 2>/dev/null || true
+fi
+
+# Debug transports remain only in this bring-up build; trusted direct USB only.
+$BB telnetd -p 23 -l /bin/bash 2>/dev/null || true
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    [ -c /dev/ttyGS0 ] && break
+    $BB sleep 1
+done
+if [ -c /dev/ttyGS0 ]; then
+    echo "K40S-Ubuntu READY: debug shell on ttyGS0; systemd starting as PID 1" > /dev/ttyGS0
+    $BB setsid -c /bin/busybox sh -i </dev/ttyGS0 >/dev/ttyGS0 2>&1 &
+fi
+
+echo "K40S_DISK_BOOT_MOUNTING_USERDATA"
+$BB mkdir -p /sysroot
+# userdata is /dev/sda34 on this munch boot layout (confirmed by GPT index 34).
+if ! $BB mount -t ext4 -o rw,noatime /dev/sda34 /sysroot; then
+    echo "K40S_DISK_ERROR: mount /dev/sda34 failed" > /dev/tty0
+    exec /bin/busybox sh
+fi
+# One-time self-heal for the firmware archive extraction on 2026-12-21:
+# a tar containing a top-level lib/ replaced Ubuntu's merged-/usr symlink.
+# Preserve the firmware under /usr/lib/firmware and restore /lib -> usr/lib.
+if [ -d /sysroot/lib ] && [ ! -L /sysroot/lib ]; then
+    echo "K40S_DISK_REPAIR: restoring merged /usr /lib symlink" > /dev/ttyGS0
+    if [ -d /sysroot/lib/firmware ] && [ ! -e /sysroot/usr/lib/firmware ]; then
+        $BB mv /sysroot/lib/firmware /sysroot/usr/lib/firmware
+    fi
+    if ! $BB rmdir /sysroot/lib 2>/dev/null; then
+        echo "K40S_DISK_REPAIR_ERROR: /sysroot/lib contains unexpected entries" > /dev/ttyGS0
+    else
+        $BB ln -s usr/lib /sysroot/lib
+        $BB sync
+        echo "K40S_DISK_REPAIR_OK: /lib -> usr/lib; firmware in /usr/lib/firmware" > /dev/ttyGS0
+    fi
+fi
+if [ ! -x /sysroot/usr/lib/systemd/systemd ] || [ ! -x /sysroot/usr/bin/systemctl ]; then
+    echo "K40S_DISK_ERROR: Ubuntu rootfs missing systemd" > /dev/tty0
+    exec /bin/busybox sh
+fi
+echo "K40S_DISK_ROOT_MOUNTED: $(cat /sysroot/etc/hostname 2>/dev/null)" > /dev/tty0
+
+# Move kernel/pseudo filesystems into the persistent root, drop the tmpfs on
+# /tmp, and hand PID 1 to Ubuntu's systemd. The already-running BusyBox
+# telnetd/ACM debug shell remain in memory across switch_root.
+for fsdir in dev proc sys run; do
+    $BB mkdir -p "/sysroot/$fsdir"
+    $BB mount --move "/$fsdir" "/sysroot/$fsdir" 2>/dev/null || true
+done
+$BB umount /tmp 2>/dev/null || true
+export HOME=/ TERM=linux PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+$BB sync 2>/dev/null || true
+exec $BB switch_root /sysroot /usr/lib/systemd/systemd

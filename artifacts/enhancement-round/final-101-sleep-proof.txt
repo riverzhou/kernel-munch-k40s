@@ -1,0 +1,27 @@
+12月 22 07:55:29 munch-ubuntu systemd-logind[506]: The system will suspend now!
+12月 22 07:55:29 munch-ubuntu systemd-logind[506]: Power key pressed short.
+12月 22 07:55:30 munch-ubuntu systemd-logind[506]: Delay lock is active (UID 0/root, PID 900/NetworkManager) but inhibitor timeout is reached.
+12月 22 07:55:30 munch-ubuntu systemd-sleep[3659]: Performing sleep operation 'suspend'...
+12月 22 07:55:32 munch-ubuntu systemd-logind[506]: Power key pressed short.
+12月 22 07:55:32 munch-ubuntu systemd-sleep[3659]: System returned from sleep operation 'suspend'.
+12月 22 07:55:32 munch-ubuntu systemd-logind[506]: Operation 'suspend' finished.
+12月 22 07:55:32 munch-ubuntu kernel: panel-xiaomi-munch-l11r ae94000.dsi.0: L11R stock 120 Hz sequence sent
+12月 22 07:55:35 munch-ubuntu systemd-logind[506]: Power key pressed short.
+12月 22 07:55:41 munch-ubuntu systemd-logind[506]: The system will suspend now!
+12月 22 07:55:41 munch-ubuntu systemd-logind[506]: Power key pressed short.
+12月 22 07:55:42 munch-ubuntu systemd-logind[506]: Delay lock is active (UID 0/root, PID 900/NetworkManager) but inhibitor timeout is reached.
+12月 22 07:55:42 munch-ubuntu systemd-sleep[3914]: Performing sleep operation 'suspend'...
+12月 22 07:55:47 munch-ubuntu systemd-sleep[3914]: System returned from sleep operation 'suspend'.
+12月 22 07:55:47 munch-ubuntu systemd-logind[506]: Power key pressed short.
+12月 22 07:55:48 munch-ubuntu systemd-logind[506]: Operation 'suspend' finished.
+12月 22 07:55:48 munch-ubuntu kernel: panel-xiaomi-munch-l11r ae94000.dsi.0: L11R stock 120 Hz sequence sent
+12月 22 07:55:51 munch-ubuntu systemd-logind[506]: Power key pressed short.
+12月 22 07:55:53 munch-ubuntu systemd-logind[506]: The system will suspend now!
+12月 22 07:55:53 munch-ubuntu systemd-logind[506]: Power key pressed short.
+12月 22 07:55:54 munch-ubuntu systemd-logind[506]: Delay lock is active (UID 0/root, PID 900/NetworkManager) but inhibitor timeout is reached.
+12月 22 07:55:55 munch-ubuntu systemd-sleep[4132]: Performing sleep operation 'suspend'...
+12月 22 07:55:57 munch-ubuntu systemd-logind[506]: Power key pressed short.
+12月 22 07:55:57 munch-ubuntu systemd-sleep[4132]: System returned from sleep operation 'suspend'.
+12月 22 07:55:57 munch-ubuntu systemd-logind[506]: Operation 'suspend' finished.
+12月 22 07:55:58 munch-ubuntu kernel: panel-xiaomi-munch-l11r ae94000.dsi.0: L11R stock 120 Hz sequence sent
+===WARN
