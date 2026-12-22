@@ -143,9 +143,9 @@ slot-successful:a: yes, slot-unbootable:a: no, slot-retry-count:a: 6
 
 <a id="english"></a>
 
-# Redmi K40S (munch) — Linux 7.3.10 / Ubuntu 26.04.1 ARM64 port
+## English
 
-**English** | [中文](#zh)
+**Redmi K40S (munch) — Linux 7.3.10 / Ubuntu 26.04.1 ARM64 port** | [中文](#zh)
 
 This repository documents running mainline Linux and a persistent Ubuntu 26.04.1 LTS ARM64
 installation on the **Xiaomi Redmi K40S / POCO F4 (munch, Snapdragon 870 / SM8250-AC)**.
