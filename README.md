@@ -3,6 +3,9 @@
 [中文](#zh) | [English](#english)
 
 <a id="zh"></a>
+
+## 中文
+
 本仓库记录把 **Xiaomi Redmi K40S / POCO F4（munch，Snapdragon 870 / SM8250-AC）**
 运行主线 Linux 并持久安装 Ubuntu 26.04.1 LTS ARM64 的工作，包含移植文档、构建/打包
 脚本、最终 kernel 配置、DTS、initramfs 源、验证记录和可构建的移植内核。
